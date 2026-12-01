@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bot 4: 1 to 10,000+ Autonomous Strategy Evolution | Super Bot</title>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <style>
+    body { background-color: #0b0f19; color: #c9d1d9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .card { background-color: #111827; border: 1px solid #1f2937; border-radius: 0.75rem; }
+    .bg-gray-850 { background-color: #161e2e; }
+    .border-gray-750 { border-color: #263248; }
+    .text-2xs { font-size: 0.7rem; line-height: 1rem; }
+    .text-3xs { font-size: 0.65rem; line-height: 0.9rem; }
+    .badge-win { background-color: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .badge-loss { background-color: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .tab-active { border-bottom: 2px solid #6366f1; color: #818cf8; font-weight: 700; }
+    #strategyModal {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 9999;
+      background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(8px);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    #strategyModal.modal-open { display: flex; }
+    #strategyModalContent {
+      width: 100%; max-width: 1250px; height: 92vh; max-height: 92vh;
+      display: flex; flex-direction: column; background: #111827;
+      border: 2px solid rgba(99, 102, 241, 0.5); border-radius: 16px;
+      box-shadow: 0 25px 60px -15px rgba(0,0,0,0.95); overflow: hidden; position: relative;
+    }
+    #modalScrollBody { flex: 1 1 0%; min-height: 0; overflow-y: auto; padding: 16px 24px; }
+  </style>
+</head>
+<body class="p-4 md:p-8">
+  <!-- Header -->
+  <header class="flex flex-col md:flex-row items-start md:items-center justify-between pb-6 border-b border-gray-800 mb-6 gap-4">
+    <div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-green-900 text-green-300">
+          <span class="h-2 w-2 rounded-full bg-green-400 animate-ping mr-2"></span> AUTONOMOUS EVOLUTION ENGINE (PAPER MODE)
+        </span>
+        <span id="hdr-strict-badge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-indigo-950 text-indigo-300 border border-indigo-600">
+          STRICT ₹7,500 MARGIN / TRADE CAP READY
+        </span>
+        <a href="/" class="px-3 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs text-indigo-300 border border-gray-700 font-semibold">
+          ← Main Terminal (/)
+        </a>
+      </div>
+      <h1 class="text-2xl md:text-3xl font-extrabold text-white mt-2">
+        <i class="fas fa-dna text-indigo-400 mr-2"></i> Bot 4: 1 to 10,000+ Strategy Evolution Arena
+      </h1>
+      <p class="text-xs text-gray-400 mt-1">
+        Every strategy from 1 to 10,000+ has its own dedicated URL (<code class="text-indigo-300">/strategy/&lt;strategy_id&gt;</code> or <code class="text-indigo-300">/bot4.html?id=...</code>). All figures deduct CoinDCX 0.05% fee, 18% GST, funding, slippage &amp; 31.2% Tax.
+      </p>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="loadStatus(); loadStrategies(currentPage);" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold">
+        <i class="fas fa-sync-alt mr-1"></i> Refresh Live Counts
+      </button>
+    </div>
+  </header>
+
+  <!-- 4-Card Live Evolution Telemetry -->
+  <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="card p-4 border-indigo-900/70">
+      <div class="text-xs text-gray-400 uppercase font-semibold">Strategies Tested (1 → 10,000+)</div>
+      <div id="kpi-strats-tested" class="text-3xl font-extrabold text-white font-mono mt-1">-</div>
+      <div id="kpi-exp-rows" class="text-2xs text-indigo-300 font-mono mt-1">Loading MariaDB...</div>
+    </div>
+    <div class="card p-4">
+      <div class="text-xs text-gray-400 uppercase font-semibold">Walk-Forward OOS Validated</div>
+      <div id="kpi-validated" class="text-3xl font-extrabold text-green-400 font-mono mt-1">-</div>
+      <div id="kpi-coins-cov" class="text-2xs text-gray-400 font-mono mt-1">20 Clean Coins Covered</div>
+    </div>
+    <div class="card p-4">
+      <div class="text-xs text-gray-400 uppercase font-semibold">Strict ₹7,500 Best Portfolio</div>
+      <div id="kpi-best-pocket" class="text-2xl font-extrabold text-emerald-400 font-mono mt-1">-</div>
+      <div id="kpi-best-sub" class="text-2xs text-gray-400 font-mono mt-1">RUN_FA1BA98177A9 (10x Switch)</div>
+    </div>
+    <div class="card p-4">
+      <div class="text-xs text-gray-400 uppercase font-semibold">Autonomous Loop &amp; Job</div>
+      <div id="kpi-auto-status" class="text-lg font-extrabold text-yellow-400 font-mono mt-1">-</div>
+      <div id="kpi-job-status" class="text-2xs text-gray-400 font-mono mt-1">Checking background_jobs...</div>
+    </div>
+  </section>
+
+  <!-- Portfolio Champions Quick Strip (Click any to inspect on its own URL) -->
+  <section class="card p-5 mb-6 border border-indigo-900/60">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h2 class="text-base font-bold text-white"><i class="fas fa-trophy text-yellow-400 mr-2"></i> Master Portfolio Strategies (Click Any Strategy → Dedicated Inspector URL)</h2>
+      <span class="text-2xs text-gray-400 font-mono">All SL Losses + CoinDCX Fees + 18% GST + Funding + Slippage + 31.2% Tax Deducted</span>
+    </div>
+    <div id="portfolio-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono"></div>
+  </section>
+
+  <!-- 1 to 10,000+ Strategy Arena Table -->
+  <section class="card p-5 mb-8">
+    <div class="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-gray-800 mb-4 gap-3">
+      <div>
+        <h2 class="text-lg font-bold text-white"><i class="fas fa-layer-group text-indigo-400 mr-2"></i> Strategy Explorer (Strategy 1 to <span id="lbl-total-strats">10,000+</span>)</h2>
+        <p class="text-xs text-gray-400 mt-0.5">Click any row to open its full 9.3-Year Yearly → Monthly → Daily → Trade Audit on a dedicated strategy URL (<code class="text-indigo-300">/strategy/&lt;id&gt;</code>).</p>
+      </div>
+    </div>
+
+    <!-- Search & Filter Toolbar -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 mb-4 bg-gray-850 p-3.5 rounded-lg border border-gray-750 text-xs font-mono">
+      <div>
+        <label class="text-gray-400 block text-3xs uppercase font-semibold mb-1">Search ID / Coin</label>
+        <input id="flt-search" oninput="onFilterChange()" placeholder="e.g. AVAX, STRAT_..." class="w-full bg-gray-800 text-white placeholder-gray-500 border border-gray-700 rounded px-2.5 py-1.5" />
+      </div>
+      <div>
+        <label class="text-gray-400 block text-3xs uppercase font-semibold mb-1">Strategy Family</label>
+        <select id="flt-family" onchange="onFilterChange()" class="w-full bg-gray-800 text-indigo-300 border border-gray-700 rounded px-2 py-1.5">
+          <option value="ALL">All Families</option>
+          <option value="EMA_RSI_PULLBACK">EMA RSI Pullback</option>
+          <option value="DONCHIAN_BREAKOUT">Donchian Breakout</option>
+          <option value="MEAN_REVERSION_RSI">Mean Reversion RSI</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-gray-400 block text-3xs uppercase font-semibold mb-1">Timeframe</label>
+        <select id="flt-tf" onchange="onFilterChange()" class="w-full bg-gray-800 text-white border border-gray-700 rounded px-2 py-1.5">
+          <option value="ALL">All (1h &amp; 4h)</option>
+          <option value="4h">4h Only</option>
+          <option value="1h">1h Only</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-gray-400 block text-3xs uppercase font-semibold mb-1">Validation Split</label>
+        <select id="flt-split" onchange="onFilterChange()" class="w-full bg-gray-800 text-green-300 border border-gray-700 rounded px-2 py-1.5">
+          <option value="ALL">All 10,000+ Tested</option>
+          <option value="VALIDATED">OOS Validated Only</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-gray-400 block text-3xs uppercase font-semibold mb-1">Min Win Rate</label>
+        <select id="flt-wr" onchange="onFilterChange()" class="w-full bg-gray-800 text-green-400 border border-gray-700 rounded px-2 py-1.5">
+          <option value="0">Any Win Rate</option>
+          <option value="45">&gt;= 45% WR</option>
+          <option value="50">&gt;= 50% WR</option>
+          <option value="55">&gt;= 55% WR</option>
+          <option value="60">&gt;= 60% WR</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-gray-400 block text-3xs uppercase font-semibold mb-1">Sort By</label>
+        <select id="flt-sort" onchange="onFilterChange()" class="w-full bg-gray-800 text-yellow-300 border border-gray-700 rounded px-2 py-1.5">
+          <option value="net_desc">Highest Net Profit</option>
+          <option value="pf_desc">Highest Profit Factor</option>
+          <option value="wr_desc">Highest Win Rate %</option>
+          <option value="dd_asc">Lowest Max Drawdown %</option>
+          <option value="id_asc">Strategy ID (A-Z)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="overflow-x-auto rounded border border-gray-800">
+      <table class="w-full text-left text-xs font-mono">
+        <thead class="bg-gray-800 text-gray-400 uppercase text-2xs">
+          <tr>
+            <th class="p-3">#</th>
+            <th class="p-3">STRATEGY ID</th>
+            <th class="p-3">COIN / TF</th>
+            <th class="p-3">FAMILY / SIDE</th>
+            <th class="p-3">WIN RATE</th>
+            <th class="p-3">PF / DD%</th>
+            <th class="p-3">SL / TP (R:R)</th>
+            <th class="p-3">TRADES</th>
+            <th class="p-3">NET PROFIT</th>
+            <th class="p-3 text-right">URL / INSPECT</th>
+          </tr>
+        </thead>
+        <tbody id="strategies-tbody" class="divide-y divide-gray-800"></tbody>
+      </table>
+    </div>
+
+    <!-- Pagination Toolbar -->
+    <div class="mt-4 pt-4 border-t border-gray-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono">
+      <div class="flex items-center gap-3 text-gray-400 text-2xs">
+        <span>Showing <strong id="st-start" class="text-white">0</strong>–<strong id="st-end" class="text-white">0</strong> of <strong id="st-total" class="text-indigo-400">0</strong> Strategies</span>
+        <select id="st-limit" onchange="currentLimit=Number(this.value); loadStrategies(1)" class="bg-gray-800 text-white border border-gray-700 rounded px-2 py-0.5">
+          <option value="10">10 / page</option>
+          <option value="25" selected>25 / page</option>
+          <option value="50">50 / page</option>
+          <option value="100">100 / page</option>
+        </select>
+      </div>
+      <div class="flex items-center space-x-1.5 text-2xs">
+        <button id="btn-first" onclick="goPage(1)" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 disabled:opacity-40"><i class="fas fa-angle-double-left"></i></button>
+        <button id="btn-prev" onclick="goPage(currentPage - 1)" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 disabled:opacity-40"><i class="fas fa-angle-left"></i></button>
+        <div id="page-numbers" class="flex items-center space-x-1"></div>
+        <button id="btn-next" onclick="goPage(currentPage + 1)" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 disabled:opacity-40"><i class="fas fa-angle-right"></i></button>
+        <button id="btn-last" onclick="goPage(totalPages)" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 rounded border border-gray-700 disabled:opacity-40"><i class="fas fa-angle-double-right"></i></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Strategy Deep Detail Modal (Also reachable directly via /strategy/<id> or ?id= or ?run=) -->
+  <div id="strategyModal" onclick="closeModal()">
+    <div id="strategyModalContent" onclick="event.stopPropagation()">
+      <div class="flex-shrink-0 px-5 py-3.5 bg-gray-900 border-b border-gray-800 flex items-center justify-between gap-3">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="m-id" class="text-lg font-extrabold text-white font-mono">-</span>
+            <span id="m-badge" class="px-2.5 py-0.5 rounded text-xs font-bold bg-indigo-900 text-indigo-300">-</span>
+            <span id="m-wr" class="badge-win px-2.5 py-0.5 rounded text-xs font-bold">-</span>
+          </div>
+          <div id="m-url" class="text-2xs text-indigo-300 font-mono mt-0.5"></div>
+        </div>
+        <div class="flex items-center gap-2">
+          <a id="m-open-tab" href="#" target="_blank" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-bold">Open Dedicated URL ↗</a>
+          <button onclick="closeModal()" class="px-3.5 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded text-xs font-bold">✕ CLOSE (ESC)</button>
+        </div>
+      </div>
+
+      <div class="flex-shrink-0 px-5 pt-3 bg-gray-900 border-b border-gray-800">
+        <div id="m-capbar" class="p-2.5 bg-indigo-950/40 border border-indigo-700/60 rounded-lg text-xs font-mono mb-3"></div>
+        <div class="flex flex-wrap gap-4 text-xs font-semibold">
+          <button onclick="switchModalTab('yearly')" id="mtab-btn-yearly" class="pb-2.5 tab-active">1. Yearly Matrix (2017–2026)</button>
+          <button onclick="switchModalTab('monthly')" id="mtab-btn-monthly" class="pb-2.5 text-gray-400">2. Monthly (1 to 12 Months)</button>
+          <button onclick="switchModalTab('trades')" id="mtab-btn-trades" class="pb-2.5 text-gray-400">3. Paginated Trade Audit</button>
+          <button onclick="switchModalTab('params')" id="mtab-btn-params" class="pb-2.5 text-gray-400">4. Parameters &amp; Shields</button>
+        </div>
+      </div>
+
+      <div id="modalScrollBody">
+        <div id="mtab-yearly" class="space-y-4">
+          <div id="m-svg-eq" class="w-full h-28 bg-gray-850 border border-gray-750 rounded p-2 flex items-center justify-center"></div>
+          <div class="overflow-x-auto rounded border border-gray-800">
+            <table class="w-full text-left text-xs font-mono">
+              <thead class="bg-gray-800 text-gray-400 uppercase text-2xs">
+                <tr><th class="p-2">YEAR</th><th class="p-2">TRADES (W/L)</th><th class="p-2">TP / SL</th><th class="p-2">AVG TP / SL</th><th class="p-2">GROSS ₹</th><th class="p-2">COSTS ₹</th><th class="p-2">31.2% TAX</th><th class="p-2">TRUE NET POCKET</th><th class="p-2">ROI%</th><th class="p-2 text-right">MONTHS</th></tr>
+              </thead>
+              <tbody id="m-yearly-tbody" class="divide-y divide-gray-800"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="mtab-monthly" class="space-y-4 hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-gray-850 p-3 rounded border border-gray-750 text-xs font-mono">
+            <span>Year: <select id="m-year-sel" onchange="renderModalYearMonths(this.value)" class="bg-gray-800 text-indigo-300 border border-indigo-700 rounded px-2 py-1 font-bold"></select></span>
+            <span class="text-gray-400">Click any Month row to expand Days &amp; Paginated Trades</span>
+          </div>
+          <div class="overflow-x-auto rounded border border-gray-800">
+            <table class="w-full text-left text-xs font-mono">
+              <thead class="bg-gray-800 text-gray-400 uppercase text-2xs">
+                <tr><th class="p-2">MONTH</th><th class="p-2">TRADES (W/L)</th><th class="p-2">TP / SL</th><th class="p-2">AVG TP / SL</th><th class="p-2">GROSS ₹</th><th class="p-2">COSTS ₹</th><th class="p-2">31.2% TAX</th><th class="p-2">TRUE NET POCKET</th><th class="p-2 text-right">INSPECT</th></tr>
+              </thead>
+              <tbody id="m-monthly-tbody" class="divide-y divide-gray-800"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="mtab-trades" class="space-y-3 hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-gray-850 p-3 rounded border border-gray-750 text-xs font-mono">
+            <div class="flex flex-wrap gap-2">
+              <button onclick="mExit=''; loadModalTrades(1)" class="px-2.5 py-1 bg-indigo-600 text-white rounded">All</button>
+              <button onclick="mExit='TP_HIT'; loadModalTrades(1)" class="px-2.5 py-1 bg-gray-800 text-green-300 rounded">🎯 TP Hits</button>
+              <button onclick="mExit='SL_HIT'; loadModalTrades(1)" class="px-2.5 py-1 bg-gray-800 text-red-300 rounded">🛑 SL Hits</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="m-flt-month" placeholder="Month (2024-05)" onchange="loadModalTrades(1)" class="bg-gray-800 border border-gray-700 rounded px-2 py-1 w-32 text-white" />
+              <select id="m-tr-limit" onchange="loadModalTrades(1)" class="bg-gray-800 border border-gray-700 rounded px-2 py-1 text-white">
+                <option value="15">15 / page</option><option value="25" selected>25 / page</option><option value="50">50 / page</option>
+              </select>
+            </div>
+          </div>
+          <div class="overflow-x-auto rounded border border-gray-800">
+            <table class="w-full text-left text-xs font-mono">
+              <thead class="bg-gray-800 text-gray-400 uppercase text-2xs">
+                <tr><th class="p-2"># / ID</th><th class="p-2">ENTRY → EXIT (DUR)</th><th class="p-2">COIN / SIDE</th><th class="p-2">MARGIN (LEV / POS)</th><th class="p-2">PRICE → EXIT</th><th class="p-2">TARGET</th><th class="p-2">GROSS ₹</th><th class="p-2">COSTS ₹</th><th class="p-2">31.2% TAX</th><th class="p-2">TRUE NET POCKET</th></tr>
+              </thead>
+              <tbody id="m-trades-tbody" class="divide-y divide-gray-800"></tbody>
+            </table>
+          </div>
+          <div class="flex items-center justify-between text-xs font-mono bg-gray-850 p-2.5 rounded border border-gray-750">
+            <span id="m-tr-info" class="text-gray-400">-</span>
+            <div class="flex gap-2">
+              <button onclick="loadModalTrades(mTrPage - 1)" id="m-tr-prev" class="px-3 py-1 bg-gray-800 rounded border border-gray-700 disabled:opacity-40">Prev</button>
+              <button onclick="loadModalTrades(mTrPage + 1)" id="m-tr-next" class="px-3 py-1 bg-gray-800 rounded border border-gray-700 disabled:opacity-40">Next</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="mtab-params" class="hidden">
+          <pre id="m-params-pre" class="p-4 bg-gray-950 border border-gray-800 rounded text-xs font-mono text-indigo-300 overflow-x-auto"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fmt = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtHrs = (h) => (h === null || h === undefined) ? "-" : `${Number(h).toFixed(1)}h`;
+    let currentPage = 1, totalPages = 1, currentLimit = 25, debounceT = null;
+    let activeItemId = "", modalDetail = null, mExit = "", mTrPage = 1, mTrTotalPages = 1;
+
+    async function loadStatus() {
+      const d = await (await fetch("/api/bot4/status")).json();
+      document.getElementById("kpi-strats-tested").innerText = Number(d.total_strategies_evaluated || 0).toLocaleString("en-IN");
+      document.getElementById("lbl-total-strats").innerText = Number(d.total_strategies_evaluated || 0).toLocaleString("en-IN");
+      document.getElementById("kpi-exp-rows").innerText = `${Number(d.total_experiment_rows || 0).toLocaleString()} IS/OOS rows stored`;
+      document.getElementById("kpi-validated").innerText = Number(d.validated_count || 0).toLocaleString("en-IN");
+      document.getElementById("kpi-coins-cov").innerText = `${d.coins?.eligible || 20} / ${d.coins?.total || 118} Approved Clean Coins`;
+      document.getElementById("kpi-auto-status").innerText = d.autonomous_running ? "ONLINE (30s LOOP)" : "READY";
+      const j = (d.jobs || [])[0];
+      document.getElementById("kpi-job-status").innerText = j ? `${j.job_id}: ${j.status} (${j.processed_items}/${j.total_items})` : "Idle";
+
+      const runs = d.portfolio_runs || [];
+      const strictRun = runs.find(r => r.run_id === "RUN_FA1BA98177A9") || runs[0];
+      if (strictRun) {
+        document.getElementById("kpi-best-pocket").innerText = "+₹" + fmt(strictRun.final_net_profit_inr);
+        document.getElementById("kpi-best-sub").innerText = `${strictRun.run_id} (${strictRun.total_trades}t • PF ${strictRun.profit_factor})`;
+      }
+
+      const priority = ["RUN_A7EFEFC84518", "RUN_99DD0D952387", "RUN_B397295648BA", "RUN_EB89709317C7", "RUN_6F2939C9316A", "RUN_BD561268A6F3", "RUN_FA1BA98177A9", "RUN_A0DA8D09EAEB", "RUN_3D3754CE6282", "RUN_5B1C8EF621B6"];
+      const picked = priority.map(id => runs.find(r => r.run_id === id)).filter(Boolean);
+      document.getElementById("portfolio-cards").innerHTML = picked.map(r => `
+        <div onclick="openInspector('${r.run_id}')" class="p-3 bg-gray-850 hover:bg-gray-800 border border-gray-750 rounded-lg cursor-pointer transition">
+          <div class="flex justify-between items-center mb-1">
+            <span class="font-bold text-indigo-300">${r.run_id}</span>
+            <span class="px-1.5 py-0.5 rounded text-3xs ${Number(r.final_net_profit_inr)>=1000000?'bg-green-950 text-green-300 border border-green-700':'bg-gray-800 text-gray-300'}">${r.total_trades} trades</span>
+          </div>
+          <div class="text-white font-semibold truncate mb-1">${r.run_label || r.strategy_id}</div>
+          <div class="flex justify-between text-2xs">
+            <span>WR ${r.win_rate_pct}% • PF ${r.profit_factor}</span>
+            <span class="font-bold text-green-400">+₹${fmt(r.final_net_profit_inr)}</span>
+          </div>
+        </div>`).join("");
+    }
+
+    function onFilterChange() {
+      clearTimeout(debounceT);
+      debounceT = setTimeout(() => loadStrategies(1), 220);
+    }
+
+    function goPage(p) {
+      const t = Math.max(1, Math.min(totalPages, p));
+      if (t !== currentPage) loadStrategies(t);
+    }
+
+    async function loadStrategies(page = 1) {
+      const qs = new URLSearchParams({
+        page, limit: currentLimit,
+        search: document.getElementById("flt-search").value,
+        family: document.getElementById("flt-family").value,
+        tf: document.getElementById("flt-tf").value,
+        split: document.getElementById("flt-split").value,
+        min_wr: document.getElementById("flt-wr").value,
+        sort: document.getElementById("flt-sort").value,
+      });
+      const d = await (await fetch(`/api/bot4/strategies?${qs}`)).json();
+      currentPage = d.page || 1;
+      totalPages = d.total_pages || 1;
+      const total = d.total || 0;
+      const start = total ? (currentPage - 1) * currentLimit + 1 : 0;
+      const end = Math.min(total, currentPage * currentLimit);
+      document.getElementById("st-start").innerText = start;
+      document.getElementById("st-end").innerText = end;
+      document.getElementById("st-total").innerText = total.toLocaleString("en-IN");
+      document.getElementById("btn-first").disabled = currentPage <= 1;
+      document.getElementById("btn-prev").disabled = currentPage <= 1;
+      document.getElementById("btn-next").disabled = currentPage >= totalPages;
+      document.getElementById("btn-last").disabled = currentPage >= totalPages;
+
+      let sP = Math.max(1, currentPage - 2), eP = Math.min(totalPages, sP + 4);
+      sP = Math.max(1, eP - 4);
+      let pHtml = "";
+      for (let i = sP; i <= eP; i++) {
+        pHtml += `<button onclick="goPage(${i})" class="px-2.5 py-1 rounded border text-2xs font-bold ${i===currentPage?'bg-indigo-600 text-white border-indigo-500':'bg-gray-800 text-gray-400 border-gray-700'}">${i}</button>`;
+      }
+      document.getElementById("page-numbers").innerHTML = pHtml;
+
+      document.getElementById("strategies-tbody").innerHTML = (d.strategies || []).map((s, idx) => {
+        let p = {}; try { p = JSON.parse(s.params_json || "{}"); } catch {}
+        const slTxt = p.sl_mode === "ATR" ? `${p.atr_sl_mult || 2}x ATR` : `${((p.sl_pct || 0.02)*100).toFixed(1)}%`;
+        const isVal = s.status === "VALIDATED" || s.status === "PAPER_ACTIVE";
+        return `
+          <tr onclick="openInspector('${s.strategy_id}')" class="hover:bg-gray-850 cursor-pointer transition">
+            <td class="p-3 text-gray-500">#${start + idx}</td>
+            <td class="p-3 font-bold text-white">${s.strategy_id} ${isVal ? '<span class="ml-1 px-1.5 py-0.5 bg-green-950 text-green-300 border border-green-800 rounded text-3xs">OOS ✓</span>' : ''}</td>
+            <td class="p-3"><span class="text-indigo-300 font-bold">${s.coin_symbol}</span> <span class="text-gray-400">${s.timeframe}</span></td>
+            <td class="p-3">${s.family}<span class="block text-3xs text-gray-400">${p.side_mode || 'BOTH'} • ${p.leverage || 3}x${p.shield3_filter ? ' • Shield3' : ''}</span></td>
+            <td class="p-3"><span class="${Number(s.win_rate_pct)>=45?'badge-win':'bg-gray-800 text-yellow-300 border border-gray-700'} px-2 py-0.5 rounded font-bold">${Number(s.win_rate_pct||0).toFixed(1)}%</span></td>
+            <td class="p-3">PF ${Number(s.profit_factor||0).toFixed(2)} <span class="text-red-400 block text-3xs">DD ${Number(s.max_drawdown_pct||0).toFixed(1)}%</span></td>
+            <td class="p-3">${slTxt} <span class="text-green-400 block text-3xs">R:R ${p.rr_ratio || 2}:1</span></td>
+            <td class="p-3">${s.total_trades} <span class="text-3xs text-gray-500 block">${s.split_type}</span></td>
+            <td class="p-3 font-bold ${Number(s.net_profit_inr)>=0?'text-green-400':'text-red-400'}">${Number(s.net_profit_inr)>=0?'+':''}₹${fmt(s.net_profit_inr)}</td>
+            <td class="p-3 text-right whitespace-nowrap">
+              <a href="/strategy/${s.strategy_id}" onclick="event.stopPropagation()" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-3xs font-bold">Open URL ↗</a>
+            </td>
+          </tr>`;
+      }).join("") || `<tr><td colspan="10" class="p-6 text-center text-gray-500">No matching strategies</td></tr>`;
+    }
+
+    async function openInspector(itemId, pushUrl = true) {
+      activeItemId = itemId;
+      document.getElementById("strategyModal").classList.add("modal-open");
+      document.body.style.overflow = "hidden";
+      document.getElementById("m-id").innerText = itemId;
+      document.getElementById("m-capbar").innerText = "Running real candle simulation & tax verification...";
+      const targetUrl = itemId.startsWith("RUN_") ? `/bot4.html?run=${itemId}` : `/strategy/${itemId}`;
+      document.getElementById("m-url").innerText = `Dedicated URL: ${window.location.origin}${targetUrl}`;
+      document.getElementById("m-open-tab").href = targetUrl;
+      if (pushUrl) window.history.replaceState({}, "", targetUrl);
+
+      const d = await (await fetch(`/api/bot4/strategy_detail/${encodeURIComponent(itemId)}`)).json();
+      modalDetail = d;
+      const r = d.run || {};
+      document.getElementById("m-badge").innerText = `${r.coin_symbol || '-'} ${r.timeframe || ''}`;
+      document.getElementById("m-wr").innerText = `${r.win_rate_pct || 0}% WR • PF ${r.profit_factor || 0}`;
+      document.getElementById("m-capbar").innerHTML =
+        `<b>Start:</b> ₹${fmt(r.initial_capital_inr)} | <b>Trades:</b> ${r.total_trades} | <b>Max DD:</b> ${r.max_drawdown_pct}% | <b>31.2% Tax:</b> <span class="text-red-400">₹${fmt(r.estimated_tax_inr)}</span> | <b>True Net Pocket:</b> <span class="text-green-400 font-bold">+₹${fmt(r.final_net_profit_inr)}</span>`;
+
+      drawEq(d.equity_curve || []);
+      const yrs = d.yearly || [];
+      document.getElementById("m-yearly-tbody").innerHTML = yrs.map(y => `
+        <tr class="hover:bg-gray-850">
+          <td class="p-2 font-bold text-indigo-300">${y.year_window || y.year}</td>
+          <td class="p-2">${y.trades} (${y.wins}W/${y.losses}L)</td>
+          <td class="p-2">🎯 ${y.tp_hits} / 🛑 ${y.sl_hits}</td>
+          <td class="p-2">${fmtHrs(y.avg_tp_hours)} / ${fmtHrs(y.avg_sl_hours)}</td>
+          <td class="p-2">₹${fmt(y.gross_pnl_inr)}</td>
+          <td class="p-2">₹${fmt(y.expenses_inr)}</td>
+          <td class="p-2 text-red-400">₹${fmt(y.tax_inr)}</td>
+          <td class="p-2 font-bold ${y.net_post_tax_inr>=0?'text-green-400':'text-red-400'}">${y.net_post_tax_inr>=0?'+':''}₹${fmt(y.net_post_tax_inr)}</td>
+          <td class="p-2">${y.annual_roi_pct}%</td>
+          <td class="p-2 text-right"><button onclick="document.getElementById('m-year-sel').value='${y.year}'; renderModalYearMonths('${y.year}'); switchModalTab('monthly')" class="px-2 py-0.5 bg-indigo-600 text-white rounded text-3xs">Months ↗</button></td>
+        </tr>`).join("");
+
+      const ySel = document.getElementById("m-year-sel");
+      ySel.innerHTML = yrs.map(y => `<option value="${y.year}">${y.year}</option>`).join("");
+      if (yrs.length) renderModalYearMonths(String(yrs[yrs.length - 1].year));
+      document.getElementById("m-params-pre").innerText = JSON.stringify(d.params || r, null, 2);
+      switchModalTab("yearly");
+    }
+
+    function renderModalYearMonths(year) {
+      const months = (modalDetail?.monthly || []).filter(m => String(m.month_key || "").startsWith(String(year)));
+      document.getElementById("m-monthly-tbody").innerHTML = months.map(m => `
+        <tr onclick="toggleModalMonth('${m.month_key}')" class="hover:bg-gray-850 cursor-pointer">
+          <td class="p-2 font-bold text-indigo-300">${m.month_key}</td>
+          <td class="p-2">${m.trades} (${m.wins}W/${m.losses}L)</td>
+          <td class="p-2">🎯 ${m.tp_hits} / 🛑 ${m.sl_hits}</td>
+          <td class="p-2">${fmtHrs(m.avg_tp_hours)} / ${fmtHrs(m.avg_sl_hours)}</td>
+          <td class="p-2">₹${fmt(m.gross_pnl_inr)}</td>
+          <td class="p-2">₹${fmt(m.expenses_inr)}</td>
+          <td class="p-2 text-red-400">₹${fmt(m.tax_inr)}</td>
+          <td class="p-2 font-bold ${m.net_post_tax_inr>=0?'text-green-400':'text-red-400'}">${m.net_post_tax_inr>=0?'+':''}₹${fmt(m.net_post_tax_inr)}</td>
+          <td class="p-2 text-right"><button class="px-2 py-0.5 bg-indigo-600 text-white rounded text-3xs">Trades v</button></td>
+        </tr>
+        <tr id="mdraw-${m.month_key}" class="hidden bg-gray-950"></tr>`).join("") || `<tr><td colspan="9" class="p-3 text-center text-gray-500">No trades in ${year}</td></tr>`;
+    }
+
+    async function toggleModalMonth(mo, page = 1, limit = 5) {
+      const el = document.getElementById(`mdraw-${mo}`);
+      if (!el) return;
+      if (page === 1 && !el.classList.contains("hidden")) { el.classList.add("hidden"); return; }
+      el.classList.remove("hidden");
+      const url = activeItemId.startsWith("RUN_")
+        ? `/api/backtest/trades?run_id=${activeItemId}&month=${mo}&page=${page}&page_size=${limit}`
+        : `/api/bot4/strategy_trades?id=${activeItemId}&month=${mo}&page=${page}&page_size=${limit}`;
+      const d = await (await fetch(url)).json();
+      el.innerHTML = `<td colspan="9" class="p-3"><div class="bg-gray-900 border border-gray-800 rounded p-2 space-y-2 text-2xs font-mono">
+        <div class="flex justify-between items-center"><b>${mo} (${d.total_count} trades)</b>
+          <div class="flex gap-2">
+            <button onclick="event.stopPropagation(); toggleModalMonth('${mo}', ${Math.max(1,(d.page||1)-1)}, ${limit})" ${(d.page||1)<=1?'disabled':''} class="px-2 py-0.5 bg-gray-800 rounded border border-gray-700 disabled:opacity-40">Prev 5</button>
+            <span>${d.page}/${d.total_pages}</span>
+            <button onclick="event.stopPropagation(); toggleModalMonth('${mo}', ${Math.min(d.total_pages||1,(d.page||1)+1)}, ${limit})" ${(d.page||1)>=(d.total_pages||1)?'disabled':''} class="px-2 py-0.5 bg-gray-800 rounded border border-gray-700 disabled:opacity-40">Next 5</button>
+          </div>
+        </div>
+        <table class="w-full text-left"><thead><tr class="text-gray-400"><th>ID</th><th>TIME (DUR)</th><th>COIN</th><th>MARGIN</th><th>PRICE→EXIT</th><th>TARGET</th><th>GROSS</th><th>COSTS</th><th>31.2% TAX</th><th>TRUE NET POCKET</th></tr></thead>
+        <tbody>${(d.trades||[]).map(t => `<tr><td>${t.trade_id}</td><td>${t.entry_dt} (${fmtHrs(t.duration_hours)})</td><td>${t.coin_symbol} ${t.side}</td><td>₹${fmt(t.margin_inr)} (${t.leverage}x)</td><td>${t.entry_price}→${t.exit_price}</td><td>${t.exit_reason}</td><td>₹${fmt(t.gross_pnl_inr)}</td><td>₹${fmt(Number(t.fee_inr||0)+Number(t.gst_inr||0)+Number(t.funding_inr||0)+Number(t.slippage_inr||0))}</td><td class="text-red-400">₹${fmt(t.est_tax_inr)}</td><td class="font-bold ${t.net_in_pocket_inr>=0?'text-green-400':'text-red-400'}">₹${fmt(t.net_in_pocket_inr)}</td></tr>`).join("")}</tbody></table>
+      </div></td>`;
+    }
+
+    async function loadModalTrades(page = 1) {
+      const lim = Number(document.getElementById("m-tr-limit").value || 25);
+      const mo = document.getElementById("m-flt-month").value.trim();
+      const base = activeItemId.startsWith("RUN_")
+        ? `/api/backtest/trades?run_id=${activeItemId}&month=${encodeURIComponent(mo)}&exit_reason=${mExit}&page=${page}&page_size=${lim}`
+        : `/api/bot4/strategy_trades?id=${activeItemId}&month=${encodeURIComponent(mo)}&exit_reason=${mExit}&page=${page}&page_size=${lim}`;
+      const d = await (await fetch(base)).json();
+      mTrPage = d.page || 1; mTrTotalPages = d.total_pages || 1;
+      document.getElementById("m-tr-info").innerText = `Page ${mTrPage} of ${mTrTotalPages} (${d.total_count} trades)`;
+      document.getElementById("m-tr-prev").disabled = mTrPage <= 1;
+      document.getElementById("m-tr-next").disabled = mTrPage >= mTrTotalPages;
+      document.getElementById("m-trades-tbody").innerHTML = (d.trades || []).map((t, i) => `
+        <tr class="hover:bg-gray-850">
+          <td class="p-2">#${(mTrPage-1)*lim+i+1} (${t.trade_id})</td>
+          <td class="p-2">${t.entry_dt} → ${t.exit_dt} (${fmtHrs(t.duration_hours)})</td>
+          <td class="p-2 font-bold">${t.coin_symbol} <span class="${t.side==='LONG'?'text-green-400':'text-red-400'}">${t.side}</span></td>
+          <td class="p-2">₹${fmt(t.margin_inr)} (${t.leverage}x / ₹${Math.round(t.position_size_inr||0).toLocaleString('en-IN')})</td>
+          <td class="p-2">${t.entry_price} → ${t.exit_price}</td>
+          <td class="p-2">${t.exit_reason}</td>
+          <td class="p-2">₹${fmt(t.gross_pnl_inr)}</td>
+          <td class="p-2">₹${fmt(Number(t.fee_inr||0)+Number(t.gst_inr||0)+Number(t.funding_inr||0)+Number(t.slippage_inr||0))}</td>
+          <td class="p-2 text-red-400">₹${fmt(t.est_tax_inr)}</td>
+          <td class="p-2 font-bold ${t.net_in_pocket_inr>=0?'text-green-400':'text-red-400'}">${t.net_in_pocket_inr>=0?'+':''}₹${fmt(t.net_in_pocket_inr)}</td>
+        </tr>`).join("") || `<tr><td colspan="10" class="p-4 text-center text-gray-500">No trades</td></tr>`;
+    }
+
+    function drawEq(arr) {
+      const box = document.getElementById("m-svg-eq");
+      if (!arr || arr.length < 2) { box.innerHTML = `<span class="text-xs text-gray-500">Insufficient points</span>`; return; }
+      const min = Math.min(...arr), max = Math.max(...arr), rng = (max - min) || 1, w = 720, h = 90, p = 12;
+      const pts = arr.map((v, i) => `${(p + i/(arr.length-1)*(w-2*p)).toFixed(1)},${(h-p-((v-min)/rng)*(h-2*p)).toFixed(1)}`).join(" ");
+      box.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="w-full h-full"><polyline fill="none" stroke="#10b981" stroke-width="2.5" points="${pts}"/></svg>`;
+    }
+
+    function switchModalTab(t) {
+      ["yearly", "monthly", "trades", "params"].forEach(k => {
+        document.getElementById(`mtab-${k}`).classList.toggle("hidden", k !== t);
+        const b = document.getElementById(`mtab-btn-${k}`);
+        b.classList.toggle("tab-active", k === t);
+        b.classList.toggle("text-gray-400", k !== t);
+      });
+      if (t === "trades") loadModalTrades(1);
+    }
+
+    function closeModal() {
+      document.getElementById("strategyModal").classList.remove("modal-open");
+      document.body.style.overflow = "";
+    }
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+
+    (async function init() {
+      await Promise.all([loadStatus(), loadStrategies(1)]);
+      const urlP = new URLSearchParams(window.location.search);
+      const pathMatch = window.location.pathname.match(/^\/strategy\/(.+)$/);
+      const targetId = (pathMatch && decodeURIComponent(pathMatch[1])) || urlP.get("id") || urlP.get("run");
+      if (targetId) openInspector(targetId, false);
+    })();
+  </script>
+</body>
+</html>

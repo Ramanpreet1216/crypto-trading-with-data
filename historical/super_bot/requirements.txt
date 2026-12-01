@@ -1,0 +1,10 @@
+requests>=2.31.0
+pandas>=2.0.0
+numpy>=1.24.0
+python-dotenv>=1.0.0
+flask>=3.0.0
+pymysql>=1.1.0
+sqlalchemy>=2.0.0
+scipy>=1.12.0
+optuna>=3.6.0
+psutil>=5.9.0

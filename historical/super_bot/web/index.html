@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Super Bot – Unified Quantitative Crypto Futures Terminal</title>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <style>
+    body { background: #0b0f19; color: #c9d1d9; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    .card { background: #111827; border: 1px solid #1f2937; border-radius: 0.75rem; }
+    .bg-gray-850 { background-color: #161e2e; }
+    .border-gray-750 { border-color: #263248; }
+    .text-2xs { font-size: 0.7rem; line-height: 1rem; }
+    .text-3xs { font-size: 0.65rem; line-height: 0.9rem; }
+    .tab-btn { padding: 8px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; background: #1a2333; color: #94a3b8; cursor: pointer; }
+    .tab-btn.active { background: #4f46e5; color: #ffffff; }
+    .subtab-active { border-bottom: 2px solid #6366f1; color: #818cf8; font-weight: 700; }
+    .badge-win { background-color: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .badge-loss { background-color: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .pill-sim { background: rgba(59,130,246,0.18); color: #60a5fa; border: 1px solid #2563eb; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .pill-paper { background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid #059669; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .pill-live-off { background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid #dc2626; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { text-align: left; padding: 8px 10px; background: #1f2937; color: #9ca3af; font-weight: 600; border-bottom: 1px solid #263248; }
+    td { padding: 8px 10px; border-bottom: 1px solid #1f2937; }
+    .scroll-tbl { max-height: 520px; overflow-y: auto; }
+  </style>
+</head>
+<body class="p-4 md:p-6">
+  <!-- Header -->
+  <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-gray-800 mb-5">
+    <div>
+      <div class="flex flex-wrap items-center gap-2 mb-1">
+        <span class="pill-paper">PAPER TRADING ACTIVE</span>
+        <span class="pill-live-off">LIVE TRADING DISABLED (LOCALHOST)</span>
+        <span class="pill-sim">MARIADB: superbot_db</span>
+      </div>
+      <h1 class="text-2xl font-extrabold text-white">SUPER BOT – 4-Engine Quantitative Futures System</h1>
+      <p class="text-xs text-gray-400">Engine 1: Market Scanner • Engine 2: Independent Supervisor • Engine 3: Execution Manager • Engine 4: Strategy Discovery & Evolution</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <a href="/bot4.html" class="px-3 py-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold rounded">🚀 1–10,000+ Strategy Arena (/bot4.html)</a>
+      <button onclick="runPaperCycle()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded">Run 1 Paper Cycle</button>
+      <button onclick="togglePaperLoop()" id="btn-toggle-loop" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded">Start Auto Paper Loop</button>
+      <button onclick="refreshAll(false)" class="px-3 py-2 bg-gray-700 hover:bg-gray-600 text-white text-xs font-bold rounded">Refresh</button>
+    </div>
+  </div>
+
+  <!-- Top KPIs (Strictly separated Paper vs Historical) -->
+  <div class="grid grid-cols-2 md:grid-cols-6 gap-3 mb-5">
+    <div class="card p-3">
+      <div class="text-xs text-gray-400">Paper Wallet Equity</div>
+      <div id="kpi-wallet" class="text-lg font-bold text-emerald-400 font-mono">₹30,000.00</div>
+      <div id="kpi-avail" class="text-xs text-gray-500">Avail: ₹30,000.00</div>
+    </div>
+    <div class="card p-3">
+      <div class="text-xs text-gray-400">Monthly Target Goal</div>
+      <div class="text-lg font-bold text-blue-400 font-mono">₹10,000 / mo</div>
+      <div class="text-xs text-gray-500">33.33%/mo (Capital First)</div>
+    </div>
+    <div class="card p-3">
+      <div class="text-xs text-gray-400">Eligible / Total Coins</div>
+      <div id="kpi-coins" class="text-lg font-bold text-white font-mono">-</div>
+      <div class="text-xs text-gray-500">Real CSV Dataset</div>
+    </div>
+    <div class="card p-3">
+      <div class="text-xs text-gray-400">Experiments / Validated</div>
+      <div id="kpi-exps" class="text-lg font-bold text-yellow-400 font-mono">-</div>
+      <div class="text-xs text-gray-500">Walk-Forward OOS</div>
+    </div>
+    <div class="card p-3">
+      <div class="text-xs text-gray-400">BTC Macro Regime</div>
+      <div id="kpi-btc" class="text-lg font-bold text-purple-400 font-mono">NEUTRAL</div>
+      <div id="kpi-btc-sub" class="text-xs text-gray-500">RSI / ADX</div>
+    </div>
+    <div class="card p-3">
+      <div class="text-xs text-gray-400">Tax Accounting Model</div>
+      <div id="kpi-tax" class="text-sm font-bold text-orange-300 font-mono mt-1">-</div>
+      <div id="kpi-tds" class="text-xs text-gray-500">TDS: 0% Futures</div>
+    </div>
+  </div>
+
+  <!-- Navigation Tabs covering all 18 sections -->
+  <div class="flex flex-wrap gap-2 mb-5">
+    <button class="tab-btn active" onclick="showTab('tab-scanner', this)">1. Scanner & Signals</button>
+    <button class="tab-btn" onclick="showTab('tab-supervisor', this)">2. Supervisor & Execution</button>
+    <button class="tab-btn" onclick="showTab('tab-research', this)">3. Research & Leaderboard</button>
+    <button class="tab-btn" onclick="showTab('tab-reports', this)">4. Historical 9Y / Monthly / Daily</button>
+    <button class="tab-btn" onclick="showTab('tab-trades', this)">5. Trade Audit (Filtered)</button>
+    <button class="tab-btn" onclick="showTab('tab-coins', this)">6. 118-Coin Registry</button>
+    <button class="tab-btn" onclick="showTab('tab-accounting', this)">7. Fees, Tax & Wick Forensics</button>
+    <button class="tab-btn" onclick="showTab('tab-system', this)">8. Evolution, DB & Health</button>
+  </div>
+
+  <!-- TAB 1: Live Market Scanner & Active Signals -->
+  <div id="tab-scanner" class="tab-pane">
+    <div class="card p-4 mb-4">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="font-bold text-white">Engine 1 – Market Scanner & Active Trading Signals</h2>
+        <button onclick="loadScanner(true)" class="px-3 py-1 bg-blue-600 text-white text-xs rounded font-semibold">Scan Now</button>
+      </div>
+      <div class="scroll-tbl">
+        <table>
+          <thead><tr><th>Coin</th><th>TF</th><th>Strategy</th><th>Signal</th><th>Regime</th><th>Price</th><th>SL</th><th>TP</th><th>RSI</th><th>ADX</th><th>Wick U/L%</th><th>HTF</th><th>OOS PF</th></tr></thead>
+          <tbody id="tbl-scanner"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: Supervisor, Execution Manager & Active Paper Positions -->
+  <div id="tab-supervisor" class="tab-pane hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+      <div class="card p-4">
+        <h2 class="font-bold text-white mb-2">Engine 3 – Active Paper Positions</h2>
+        <div class="scroll-tbl">
+          <table>
+            <thead><tr><th>Coin</th><th>Side</th><th>Entry</th><th>Current</th><th>SL</th><th>TP</th><th>Margin</th><th>Unrl Net</th></tr></thead>
+            <tbody id="tbl-positions"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card p-4">
+        <h2 class="font-bold text-white mb-2">Engine 2 – Supervisor Veto & Risk Events</h2>
+        <div class="scroll-tbl">
+          <table>
+            <thead><tr><th>Time</th><th>Source</th><th>Coin</th><th>Event</th><th>Message</th></tr></thead>
+            <tbody id="tbl-risk-events"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="card p-4">
+      <h2 class="font-bold text-white mb-2">Paper Trades & Execution Logs (Not Mixed With Backtests)</h2>
+      <div class="scroll-tbl">
+        <table>
+          <thead><tr><th>Time</th><th>Coin</th><th>Side</th><th>Entry</th><th>Exit</th><th>Reason</th><th>Gross</th><th>Fees+GST</th><th>Net PnL</th></tr></thead>
+          <tbody id="tbl-paper-trades"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: Strategy Research & Leaderboard -->
+  <div id="tab-research" class="tab-pane hidden">
+    <div class="card p-4 mb-4">
+      <h2 class="font-bold text-white mb-3">Engine 4 – Progressive Background Strategy Discovery (1k → 100k)</h2>
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+        <input id="res-coins" value="BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT" class="bg-gray-900 border border-gray-700 rounded p-2 text-white" placeholder="Coins CSV" />
+        <input id="res-tfs" value="1h,4h" class="bg-gray-900 border border-gray-700 rounded p-2 text-white" placeholder="Timeframes" />
+        <select id="res-budget" class="bg-gray-900 border border-gray-700 rounded p-2 text-white">
+          <option value="1000">1,000 Configs</option>
+          <option value="5000">5,000 Configs</option>
+          <option value="10000">10,000 Configs</option>
+          <option value="50000">50,000 Configs</option>
+          <option value="100000">100,000 Configs</option>
+        </select>
+        <button onclick="startResearch()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded p-2">Launch Background Discovery</button>
+      </div>
+      <div id="research-status" class="text-xs text-gray-400 mt-2"></div>
+    </div>
+    <div class="card p-4">
+      <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+        <h2 class="font-bold text-white">Strategy Leaderboard (Out-of-Sample Walk-Forward Verified)</h2>
+        <div class="flex gap-2 text-xs">
+          <input id="lb-coin" placeholder="Coin (e.g. BTCUSDT)" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white" />
+          <select id="lb-split" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white">
+            <option value="OUT_OF_SAMPLE">OUT_OF_SAMPLE</option>
+            <option value="IN_SAMPLE">IN_SAMPLE</option>
+          </select>
+          <button onclick="loadLeaderboard()" class="px-3 py-1 bg-indigo-600 rounded text-white font-semibold">Filter</button>
+        </div>
+      </div>
+      <div class="scroll-tbl">
+        <table>
+          <thead><tr><th>Strategy</th><th>Coin</th><th>TF</th><th>Status</th><th>Score</th><th>Trades</th><th>Win%</th><th>PF</th><th>Expectancy</th><th>Sharpe</th><th>Max DD%</th><th>OOS Net ₹</th><th>Pass</th></tr></thead>
+          <tbody id="tbl-leaderboard"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: Bot4-Style Historical Matrix (Year -> Months -> Days -> Paginated Trades) -->
+  <div id="tab-reports" class="tab-pane hidden">
+    <div class="card p-5 mb-4 border border-indigo-900/60">
+      <!-- Top Strategy 1 / Strategy 2 Selector & Run Actions -->
+      <div class="flex flex-wrap justify-between items-center gap-3 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="pill-sim">SIMULATED HISTORICAL BACKTEST</span>
+          <span class="font-bold text-white text-sm">Select Strategy / Backtest Run</span>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <select id="sel-strategy-mode" onchange="selectStrategyMode(this.value)" class="bg-indigo-950 border border-indigo-500 rounded px-3 py-1.5 text-white font-mono font-bold">
+            <option value="RUN_A7EFEFC84518">Strategy 9 — Profit-Scale ₹30K (₹10k→₹25k × 12x | 61.9% WR, +₹3.94L Pocket | 2026 +₹1.98L)</option>
+            <option value="RUN_99DD0D952387">Strategy 8 — Max-Pocket ₹30K (₹10,000 × 12x × 3 Slots | 65.8% WR, +₹1.67L Pocket)</option>
+            <option value="RUN_B397295648BA">Strategy 7 — Super ₹30K Sec 115BBH (₹7,500 × 10x × 3 Slots | 58.9% WR, +₹1.11L Pocket)</option>
+            <option value="RUN_EB89709317C7">Strategy 6B — Strict ₹7,500 × 10x | Loss-Cutter Shield 4 (₹5.57L Net, -55% SL Hits)</option>
+            <option value="RUN_6F2939C9316A">Strategy 6A — Compounding Loss-Cutter Shield 4 (₹14.34L Net | -51% Fewer SL Hits)</option>
+            <option value="RUN_BD561268A6F3">Strategy 5 — Individual Sec 115BBH Safe (₹5,000 × 4x | 55.4% WR, +₹38.3k Post-115BBH)</option>
+            <option value="RUN_FA1BA98177A9">Strategy 4 — Strict ₹7,500 × 10x | 20-Coin Switch + Shield 3 (₹7.43L Business 43(5))</option>
+            <option value="RUN_A0DA8D09EAEB">Strategy 3 — Strict ₹7,500 × 4x + Shield 3 (₹2.23L Pocket, 0 Neg Yrs)</option>
+            <option value="RUN_3D3754CE6282">Strategy 2 — Strict ₹7,500 × 4x Base (₹2.24L Pocket)</option>
+            <option value="RUN_5B1C8EF621B6">Strategy 1 — Compounding Shield 2 (₹12.64L Pocket, up to ₹100k)</option>
+            <option value="OTHER">Other Saved Runs...</option>
+          </select>
+          <select id="sel-run-id" onchange="syncModeFromRun(); resetDrilldown(); loadRunReports()" class="bg-gray-900 border border-indigo-700 rounded px-3 py-1.5 text-indigo-300 font-mono font-bold max-w-md"></select>
+          <select id="sel-tax-mode" onchange="resetDrilldown(); loadRunReports(); loadBacktestTrades()" class="bg-amber-950 border border-amber-500 rounded px-3 py-1.5 text-amber-200 font-mono font-bold">
+            <option value="115bbh" selected>Tax: Sec 115BBH (No Loss Offset — Exact Trade Sum)</option>
+            <option value="43_5">Tax: Sec 43(5) Business (SL Losses Offset Gains)</option>
+          </select>
+          <button onclick="window.open('/api/backtest/export/' + (document.getElementById('sel-run-id').value || 'RUN_EB89709317C7') + '?tax_mode=' + getTaxMode(), '_blank')" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded text-white font-semibold"><i class="fas fa-file-csv mr-1"></i>Download Full CSV</button>
+          <button onclick="runManualBacktest()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded text-white font-semibold">Run New BTC 1h Test</button>
+        </div>
+      </div>
+
+      <!-- Capital & Margin Allocation Bar (Bot4 Style) -->
+      <div id="run-feasibility" class="p-3 bg-indigo-950/40 border border-indigo-700/60 rounded-lg text-xs font-mono mb-4"></div>
+
+      <!-- Bot4 Sub-Navigation Tabs -->
+      <div class="flex flex-wrap gap-4 border-b border-gray-800 text-xs font-semibold mb-4">
+        <button type="button" onclick="switchReportSubTab('yearly')" id="subtab-btn-yearly" class="pb-2.5 subtab-active transition whitespace-nowrap cursor-pointer">
+          <i class="fas fa-calendar-alt mr-1 text-indigo-400"></i> 1. 9.3-Year Matrix (2017–2026)
+        </button>
+        <button type="button" onclick="switchReportSubTab('monthly')" id="subtab-btn-monthly" class="pb-2.5 text-gray-400 hover:text-gray-200 transition whitespace-nowrap cursor-pointer">
+          <i class="fas fa-calendar mr-1 text-green-400"></i> 2. Monthly (1 to 12 Months)
+        </button>
+        <button type="button" onclick="switchReportSubTab('trades')" id="subtab-btn-trades" class="pb-2.5 text-gray-400 hover:text-gray-200 transition whitespace-nowrap cursor-pointer">
+          <i class="fas fa-list-alt mr-1 text-yellow-400"></i> 3. Daily &amp; Trade Logs (TP/SL)
+        </button>
+        <button type="button" onclick="switchReportSubTab('coins')" id="subtab-btn-coins" class="pb-2.5 text-gray-400 hover:text-gray-200 transition whitespace-nowrap cursor-pointer">
+          <i class="fas fa-coins mr-1 text-yellow-500"></i> 4. Coins Breakdown
+        </button>
+      </div>
+
+      <!-- SUB-TAB 1: 9.3-Year Matrix (Click Year row to expand Months inline, or click Months 1-12) -->
+      <div id="subtab-yearly" class="space-y-5">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center font-mono text-xs">
+          <div class="p-3 bg-gray-850 rounded-lg border border-gray-750">
+            <div class="text-gray-400 uppercase text-2xs">Cumulative Post-Tax Net</div>
+            <div id="bot4-cum-net" class="text-lg font-bold text-green-400 mt-1">-</div>
+            <div id="bot4-cum-sub" class="text-2xs text-gray-400 mt-0.5">₹30,000 Base</div>
+          </div>
+          <div class="p-3 bg-gray-850 rounded-lg border border-gray-750">
+            <div class="text-gray-400 uppercase text-2xs">Annualized Avg Net</div>
+            <div id="bot4-ann-net" class="text-lg font-bold text-blue-400 mt-1">-</div>
+            <div id="bot4-ann-roi" class="text-2xs text-gray-400 mt-0.5">-</div>
+          </div>
+          <div class="p-3 bg-gray-850 rounded-lg border border-gray-750">
+            <div class="text-gray-400 uppercase text-2xs">Monthly Average Net</div>
+            <div id="bot4-mo-net" class="text-lg font-bold text-indigo-400 mt-1">-</div>
+            <div class="text-2xs text-gray-400 mt-0.5">Post-Fees, GST, Fund, Slip &amp; Tax</div>
+          </div>
+          <div class="p-3 bg-gray-850 rounded-lg border border-gray-750">
+            <div class="text-gray-400 uppercase text-2xs">Win Rate &amp; Profit Factor</div>
+            <div id="bot4-wr-pf" class="text-lg font-bold text-yellow-400 mt-1">-</div>
+            <div id="bot4-dd-sub" class="text-2xs text-gray-400 mt-0.5">-</div>
+          </div>
+        </div>
+
+        <!-- Cumulative SVG Growth Trajectory -->
+        <div class="p-4 bg-gray-850 rounded-lg border border-gray-750">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-white uppercase tracking-wider flex items-center">
+              <i class="fas fa-chart-area text-indigo-400 mr-2"></i> Cumulative Net Profit Trajectory (Real Equity Curve)
+            </span>
+            <span id="svg-equity-label" class="text-2xs font-mono text-green-400">-</span>
+          </div>
+          <div id="svg-equity-chart" class="w-full h-28 flex items-center justify-center bg-gray-900/60 rounded p-2"></div>
+        </div>
+
+        <!-- Yearly Matrix Table (Click row to expand Months inline) -->
+        <div class="overflow-x-auto rounded-lg border border-gray-800">
+          <table class="w-full text-left text-xs font-mono">
+            <thead class="bg-gray-800 text-gray-400 uppercase text-2xs">
+              <tr>
+                <th class="p-2.5">YEAR / CYCLE</th>
+                <th class="p-2.5">TRADES (W / L)</th>
+                <th class="p-2.5">TP / SL / BE HITS</th>
+                <th class="p-2.5">AVG TP / SL DUR</th>
+                <th class="p-2.5">COINS TRADED</th>
+                <th class="p-2.5">COSTS (FEE+GST+FUND+SLIP)</th>
+                <th class="p-2.5">TDS</th>
+                <th class="p-2.5">PRE-TAX NET</th>
+                <th class="p-2.5">EST TAX (31.2%)</th>
+                <th class="p-2.5">TRUE NET IN POCKET</th>
+                <th class="p-2.5">ROI %</th>
+                <th class="p-2.5 text-right">ACTION</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-yearly" class="divide-y divide-gray-800"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SUB-TAB 2: Monthly (1 to 12 Months with SVG Bar Chart & Inline Inner Trades Accordion) -->
+      <div id="subtab-monthly" class="space-y-5 hidden">
+        <div class="flex flex-col md:flex-row md:items-center justify-between bg-gray-850 p-4 rounded-lg border border-gray-750 gap-4">
+          <div>
+            <div class="text-xs uppercase text-gray-400 font-semibold">Select Historical Year to Inspect:</div>
+            <div class="text-sm font-bold text-white mt-1 flex items-center space-x-2">
+              <span>Showing Months for:</span>
+              <select id="monthly-year-select" onchange="onMonthlyYearSelect(this.value)" class="bg-gray-800 text-indigo-400 border border-indigo-700 rounded px-3 py-1 font-mono text-xs font-bold focus:outline-none"></select>
+            </div>
+          </div>
+          <div id="monthly-summary-badges" class="flex flex-wrap gap-2 text-2xs font-mono"></div>
+        </div>
+
+        <div class="p-4 bg-gray-850 rounded-lg border border-gray-750">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-white uppercase tracking-wider flex items-center">
+              <i class="fas fa-chart-bar text-green-400 mr-2"></i> Monthly Net Profit &amp; Loss Distribution
+            </span>
+            <span class="text-2xs font-mono text-gray-400">Green = Gain • Red = Drawdown • Click any Month row below to inspect Days &amp; Trades</span>
+          </div>
+          <div id="svg-monthly-chart" class="w-full h-28 flex items-center justify-center bg-gray-900/60 rounded p-2"></div>
+        </div>
+
+        <div class="overflow-x-auto rounded-lg border border-gray-800">
+          <table class="w-full text-left text-xs font-mono">
+            <thead class="bg-gray-800 text-gray-400 uppercase text-2xs">
+              <tr>
+                <th class="p-2.5">MONTH</th>
+                <th class="p-2.5">TRADES (W / L)</th>
+                <th class="p-2.5">WIN RATE</th>
+                <th class="p-2.5">TARGETS (TP / SL / BE)</th>
+                <th class="p-2.5">AVG TP / SL DUR</th>
+                <th class="p-2.5">COINS TRADED</th>
+                <th class="p-2.5">WINS (+) / SL (-)</th>
+                <th class="p-2.5">GROSS (W-L)</th>
+                <th class="p-2.5">COSTS</th>
+                <th class="p-2.5">PRE-TAX NET</th>
+                <th class="p-2.5">31.2% TAX</th>
+                <th class="p-2.5">TRUE NET IN POCKET</th>
+                <th class="p-2.5">ROI %</th>
+                <th class="p-2.5 text-right">ACTION</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-monthly" class="divide-y divide-gray-800"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SUB-TAB 3: Daily & Trade Logs (Bot4 Filters + Day Breakdown + Paginated Toolbar) -->
+      <div id="subtab-trades" class="space-y-4 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-gray-850 p-3 rounded-lg border border-gray-750">
+          <div class="flex flex-wrap items-center gap-2 text-2xs font-mono">
+            <button onclick="setSub3ExitFilter('')" id="sub3-pill-ALL" class="px-3 py-1 bg-indigo-600 text-white rounded font-bold">All Trades</button>
+            <button onclick="setSub3ExitFilter('TP_HIT')" id="sub3-pill-TP_HIT" class="px-3 py-1 bg-gray-800 text-gray-300 hover:text-white rounded">🎯 TP Hits</button>
+            <button onclick="setSub3ExitFilter('SL_HIT')" id="sub3-pill-SL_HIT" class="px-3 py-1 bg-gray-800 text-gray-300 hover:text-white rounded">🛑 Stop Loss Hits</button>
+            <button onclick="setSub3ExitFilter('BREAKEVEN_LOCK')" id="sub3-pill-BREAKEVEN_LOCK" class="px-3 py-1 bg-gray-800 text-gray-300 hover:text-white rounded">🛡️ Breakeven Exits</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-2xs font-mono">
+            <select id="sub3-year" onchange="sub3State.year=this.value; sub3State.month=''; sub3State.date=''; sub3State.page=1; sub3State.dayPage=1; loadSub3Data()" class="bg-gray-800 text-indigo-300 border border-indigo-700 rounded px-2 py-1"></select>
+            <select id="sub3-month" onchange="sub3State.month=this.value; sub3State.date=''; sub3State.page=1; sub3State.dayPage=1; loadSub3Data()" class="bg-gray-800 text-indigo-300 border border-indigo-700 rounded px-2 py-1"></select>
+            <input id="sub3-coin" placeholder="Coin (AVAXUSDT)" onchange="sub3State.coin=this.value.trim().toUpperCase(); sub3State.page=1; sub3State.dayPage=1; loadSub3Data()" class="bg-gray-800 text-white border border-gray-700 rounded px-2 py-1 w-28" />
+            <input id="sub3-date" placeholder="Date (YYYY-MM-DD)" onchange="sub3State.date=this.value.trim(); sub3State.page=1; loadSub3Data()" class="bg-gray-800 text-white border border-gray-700 rounded px-2 py-1 w-28" />
+            <select id="sub3-limit" onchange="sub3State.limit=Number(this.value); sub3State.page=1; loadSub3Data()" class="bg-gray-800 text-white border border-gray-700 rounded px-2 py-1">
+              <option value="15">15 / page</option>
+              <option value="25" selected>25 / page</option>
+              <option value="50">50 / page</option>
+              <option value="100">100 / page</option>
+            </select>
+            <button onclick="resetSub3Filters()" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded text-gray-200">Reset</button>
+          </div>
+        </div>
+
+        <!-- Paginated Day-wise Breakdown inside Sub-Tab 3 -->
+        <div class="bg-gray-850 rounded-lg border border-gray-750 p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs font-mono">
+            <span class="font-bold text-white"><i class="fas fa-calendar-day text-indigo-400 mr-1.5"></i> Day-Wise Breakdown (Click a Date to filter Trades below)</span>
+            <div class="flex items-center gap-2 text-2xs">
+              <span id="day-page-info" class="text-gray-400">Page 1 of 1</span>
+              <button onclick="changeDayPage(-1)" class="px-2 py-0.5 bg-gray-800 border border-gray-700 rounded text-white">Prev</button>
+              <button onclick="changeDayPage(1)" class="px-2 py-0.5 bg-gray-800 border border-gray-700 rounded text-white">Next</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-56 overflow-y-auto rounded border border-gray-800">
+            <table class="w-full text-left text-2xs font-mono">
+              <thead class="bg-gray-800 text-gray-400 uppercase sticky top-0">
+                <tr><th>DATE</th><th>TRADES</th><th>W / L</th><th>TP / SL</th><th>AVG TP / SL</th><th>GROSS (W-L) ₹</th><th>COSTS ₹</th><th>PRE-TAX ₹</th><th>31.2% TAX</th><th>TRUE NET POCKET</th><th>FILTER</th></tr>
+              </thead>
+              <tbody id="tbl-daily" class="divide-y divide-gray-800"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Sub-Tab 3 Trades Table -->
+        <div class="overflow-x-auto rounded-lg border border-gray-800">
+          <table class="w-full text-left text-xs font-mono">
+            <thead class="bg-gray-800 text-gray-400 uppercase text-2xs">
+              <tr>
+                <th class="p-2.5">TRADE ID &amp; TIME (DUR)</th>
+                <th class="p-2.5">COIN &amp; SIDE</th>
+                <th class="p-2.5">MARGIN (LEV / POS)</th>
+                <th class="p-2.5">ENTRY → EXIT</th>
+                <th class="p-2.5">SL / TP</th>
+                <th class="p-2.5">TARGET HIT</th>
+                <th class="p-2.5">GROSS PNL</th>
+                <th class="p-2.5">COSTS</th>
+                <th class="p-2.5">TDS</th>
+                <th class="p-2.5">31.2% TAX</th>
+                <th class="p-2.5">TRUE NET POCKET</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-sub3-trades" class="divide-y divide-gray-800"></tbody>
+          </table>
+        </div>
+
+        <!-- Bot4 Numbered Pagination Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 p-3 bg-gray-850 rounded-lg border border-gray-750 text-xs font-mono">
+          <div class="text-gray-400 text-2xs">
+            Showing <span id="sub3-showing-start" class="text-white font-bold">0</span>–<span id="sub3-showing-end" class="text-white font-bold">0</span> of <span id="sub3-total-count" class="text-indigo-400 font-bold">0</span> Trades
+          </div>
+          <div class="flex items-center space-x-1.5 text-2xs">
+            <button id="btn-sub3-first" onclick="goToSub3Page(1)" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded border border-gray-700 disabled:opacity-40"><i class="fas fa-angle-double-left"></i></button>
+            <button id="btn-sub3-prev" onclick="goToSub3Page(sub3State.page - 1)" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded border border-gray-700 disabled:opacity-40"><i class="fas fa-angle-left"></i></button>
+            <div id="sub3-page-numbers" class="flex items-center space-x-1"></div>
+            <button id="btn-sub3-next" onclick="goToSub3Page(sub3State.page + 1)" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded border border-gray-700 disabled:opacity-40"><i class="fas fa-angle-right"></i></button>
+            <button id="btn-sub3-last" onclick="goToSub3Page(sub3State.totalPages)" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded border border-gray-700 disabled:opacity-40"><i class="fas fa-angle-double-right"></i></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-TAB 4: Coins Breakdown (Searchable + Paginated, Click Coin -> Trades) -->
+      <div id="subtab-coins" class="space-y-4 hidden">
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-gray-850 p-3 rounded-lg border border-gray-750">
+          <input id="sub4-coin-search" onkeyup="coinBreakPage=1; renderSub4Coins()" placeholder="Search any coin (e.g. AVAX, BNB, SOL)..." class="w-full sm:w-72 bg-gray-800 text-white placeholder-gray-500 border border-gray-700 rounded px-3 py-1.5 text-xs font-mono focus:outline-none" />
+          <div class="text-2xs text-gray-400 font-mono">Click any Coin row to inspect all its historical trades</div>
+        </div>
+        <div class="overflow-x-auto rounded-lg border border-gray-800">
+          <table class="w-full text-left text-xs font-mono">
+            <thead class="bg-gray-800 text-gray-400 uppercase text-2xs">
+              <tr><th>RANK</th><th>SYMBOL</th><th>TRADES (W/L)</th><th>WIN RATE</th><th>TP / SL HITS</th><th>AVG TP / SL DUR</th><th>GROSS ₹</th><th>COSTS ₹</th><th>PRE-TAX NET ₹</th></tr>
+            </thead>
+            <tbody id="tbl-coin-drill" class="divide-y divide-gray-800"></tbody>
+          </table>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 p-3 bg-gray-850 rounded-lg border border-gray-750 text-xs font-mono">
+          <div id="sub4-coin-info" class="text-gray-400 text-2xs">-</div>
+          <div class="flex items-center space-x-1.5 text-2xs">
+            <button id="btn-sub4-prev" onclick="coinBreakPage=Math.max(1,coinBreakPage-1); renderSub4Coins()" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded border border-gray-700 disabled:opacity-40"><i class="fas fa-angle-left"></i></button>
+            <div id="sub4-page-numbers" class="flex items-center space-x-1"></div>
+            <button id="btn-sub4-next" onclick="coinBreakPage=coinBreakPage+1; renderSub4Coins()" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded border border-gray-700 disabled:opacity-40"><i class="fas fa-angle-right"></i></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 5: Individual Trade Audit (Server-Side Paginated & Multi-filter) -->
+  <div id="tab-trades" class="tab-pane hidden">
+    <div class="card p-4">
+      <div class="flex flex-wrap gap-2 mb-3 text-xs items-center">
+        <span class="pill-sim">SIMULATED HISTORICAL TRADES</span>
+        <select id="flt-run" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white max-w-xs"></select>
+        <input id="flt-coin" placeholder="Coin (SOLUSDT)" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white w-28" />
+        <input id="flt-year" placeholder="Year (2024)" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white w-20" />
+        <input id="flt-month" placeholder="Month (2024-05)" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white w-28" />
+        <input id="flt-date" placeholder="Date (2024-05-12)" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white w-28" />
+        <select id="flt-side" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white">
+          <option value="">All Sides</option><option value="LONG">LONG</option><option value="SHORT">SHORT</option>
+        </select>
+        <select id="flt-outcome" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white">
+          <option value="">Win &amp; Loss</option><option value="WIN">Winning</option><option value="LOSS">Losing</option>
+        </select>
+        <select id="flt-page-size" onchange="tradePage=1; loadBacktestTrades()" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white">
+          <option value="25">25 / page</option><option value="50">50 / page</option><option value="100">100 / page</option>
+        </select>
+        <button onclick="tradePage=1; loadBacktestTrades()" class="px-3 py-1 bg-blue-600 rounded text-white font-semibold">Apply</button>
+        <button onclick="resetTradeFilters()" class="px-2 py-1 bg-gray-800 border border-gray-700 rounded text-gray-200">Reset</button>
+      </div>
+      <div class="flex flex-wrap justify-between items-center gap-2 mb-2 text-xs">
+        <span id="trade-page-info" class="text-gray-300 font-mono">Showing 0 trades</span>
+        <div class="flex gap-2">
+          <button id="btn-tr-prev" onclick="changeTradePage(-1)" class="px-3 py-1 bg-gray-800 border border-gray-700 rounded text-white">Prev</button>
+          <button id="btn-tr-next" onclick="changeTradePage(1)" class="px-3 py-1 bg-gray-800 border border-gray-700 rounded text-white">Next</button>
+        </div>
+      </div>
+      <div class="scroll-tbl">
+        <table>
+          <thead><tr><th>Trade ID</th><th>Entry → Exit (UTC)</th><th>Dur (h)</th><th>Coin / TF</th><th>Side / Lev</th><th>Margin (Pos Size)</th><th>Entry → Exit Price</th><th>SL / TP</th><th>Reason</th><th>Gross ₹</th><th>Fee+GST+Fund+Slip</th><th>TDS ₹</th><th>31.2% Tax ₹</th><th>True Net Pocket ₹</th></tr></thead>
+          <tbody id="tbl-bt-trades"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 6: 118-Coin Registry -->
+  <div id="tab-coins" class="tab-pane hidden">
+    <div class="card p-4">
+      <h2 class="font-bold text-white mb-2">Coin Dataset Registry (Actual CSV Availability & Listing Dates)</h2>
+      <div class="scroll-tbl">
+        <table>
+          <thead><tr><th>Symbol</th><th>Timeframes</th><th>24h Vol ($M)</th><th>BTC Corr</th><th>Fake Wick%</th><th>First Candle</th><th>Total Candles</th><th>Eligible</th><th>Blacklist / Exclusion Reason</th></tr></thead>
+          <tbody id="tbl-coins"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 7: Fees, Taxes & Wick Forensics -->
+  <div id="tab-accounting" class="tab-pane hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="card p-4">
+        <div class="flex justify-between items-center mb-3">
+          <h2 class="font-bold text-white">Indian Fiscal-Year Accounting & ITR Export</h2>
+          <a href="/api/accounting/export_itr?mode=BACKTEST" class="px-3 py-1 bg-emerald-600 text-white text-xs rounded font-bold">Export ITR CSV</a>
+        </div>
+        <div class="scroll-tbl">
+          <table>
+            <thead><tr><th>FY</th><th>Trades</th><th>Gross PnL</th><th>Fees</th><th>18% GST</th><th>Funding</th><th>Slippage</th><th>TDS Credit</th></tr></thead>
+            <tbody id="tbl-tax"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card p-4">
+        <h2 class="font-bold text-white mb-3">Wick Forensics Breakdown (Selected Run)</h2>
+        <div class="scroll-tbl">
+          <table>
+            <thead><tr><th>Classification</th><th>Count</th><th>Avg Net ₹</th><th>Avg Upper Wick%</th><th>Avg Lower Wick%</th></tr></thead>
+            <tbody id="tbl-wick"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 8: Strategy Evolution, DB & Health -->
+  <div id="tab-system" class="tab-pane hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="card p-4">
+        <div class="flex justify-between items-center mb-3">
+          <h2 class="font-bold text-white">Database Management & Backups</h2>
+          <div class="flex gap-2">
+            <button onclick="triggerIngest15m()" class="px-3 py-1 bg-indigo-600 text-white text-xs rounded font-bold">Ingest 15m CSVs</button>
+            <button onclick="triggerBackup()" class="px-3 py-1 bg-emerald-600 text-white text-xs rounded font-bold">Backup DB</button>
+          </div>
+        </div>
+        <div id="sys-metrics" class="text-xs text-gray-300 mb-2"></div>
+        <div class="scroll-tbl">
+          <table>
+            <thead><tr><th>Table</th><th>Approx Rows</th><th>Size (MB)</th></tr></thead>
+            <tbody id="tbl-db"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card p-4">
+        <h2 class="font-bold text-white mb-3">Background Jobs & Strategy Versions</h2>
+        <div class="scroll-tbl">
+          <table>
+            <thead><tr><th>Job ID</th><th>Type</th><th>Status</th><th>Progress</th><th>Checkpoint</th><th>Updated</th></tr></thead>
+            <tbody id="tbl-jobs"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fmt = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    function showTab(id, btn) {
+      document.querySelectorAll(".tab-pane").forEach(p => p.classList.add("hidden"));
+      document.getElementById(id).classList.remove("hidden");
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    }
+
+    let initialReportsLoaded = false;
+
+    async function refreshAll(isAuto = true) {
+      const ov = await (await fetch("/api/overview")).json();
+      document.getElementById("kpi-wallet").innerText = "₹" + fmt(ov.wallet.total_wallet_inr);
+      document.getElementById("kpi-avail").innerText = "Avail: ₹" + fmt(ov.wallet.available_margin_inr);
+      document.getElementById("kpi-coins").innerText = `${ov.coins_summary.eligible || 0} / ${ov.coins_summary.total || 0}`;
+      document.getElementById("kpi-exps").innerText = `${ov.experiments_count} / ${ov.validated_strategies}`;
+      document.getElementById("kpi-btc").innerText = ov.btc_regime.regime || "NEUTRAL";
+      document.getElementById("kpi-btc-sub").innerText = `RSI ${ov.btc_regime.rsi || '-'} | ADX ${ov.btc_regime.adx || '-'}`;
+      document.getElementById("kpi-tax").innerText = ov.accounting.tax_model;
+      document.getElementById("kpi-tds").innerText = `TDS: ${(ov.accounting.tds_rate_futures * 100).toFixed(1)}% | GST: ${(ov.accounting.gst_on_fee * 100).toFixed(0)}%`;
+      document.getElementById("btn-toggle-loop").innerText = ov.scanner_running ? "Stop Auto Paper Loop" : "Start Auto Paper Loop";
+
+      // Positions
+      document.getElementById("tbl-positions").innerHTML = (ov.open_positions || []).map(p =>
+        `<tr><td>${p.coin_symbol}</td><td>${p.side}</td><td>${p.entry_price}</td><td>${p.current_price}</td><td>${p.stop_loss}</td><td>${p.take_profit}</td><td>₹${fmt(p.margin_inr)}</td><td>₹${fmt(p.unrealized_net_inr)}</td></tr>`
+      ).join("") || `<tr><td colspan="8" class="text-gray-500 text-center">No open paper positions</td></tr>`;
+
+      // Runs dropdowns (Strategy 1 & Strategy 2 prioritized at top)
+      const runsData = await (await fetch("/api/backtest/runs")).json();
+      const sel = document.getElementById("sel-run-id");
+      const prevVal = sel.value;
+      const runLabel = (r) => {
+        if (r.run_id === "RUN_A7EFEFC84518" || (r.strategy_id || "").includes("PROFIT_SCALE_30K")) {
+          return `Strategy 9 (Profit-Scale ₹30K | ₹10k→₹25k × 12x | RSI 35-62) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_99DD0D952387" || (r.strategy_id || "").includes("MAX_POCKET_30K")) {
+          return `Strategy 8 (Max-Pocket ₹30K | ₹10,000 × 12x × 3 Slots | RSI 35-62) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_B397295648BA" || (r.strategy_id || "").includes("SUPER_30K_115BBH")) {
+          return `Strategy 7 (Super ₹30K Sec 115BBH | ₹7,500 × 10x × 3 Slots | Anti-Cluster) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_EB89709317C7" || (r.strategy_id || "").includes("LOSS_CUT_STRICT7500_10X")) {
+          return `Strategy 6B (Strict ₹7,500 × 10x | Loss-Cutter -55% SL) | Net ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_6F2939C9316A" || (r.strategy_id || "").includes("LOSS_CUT_SHIELD4")) {
+          return `Strategy 6A (Compounding Loss-Cutter Shield 4 | -51% SL) | Net ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_BD561268A6F3" || (r.strategy_id || "").includes("INDIVIDUAL_115BBH")) {
+          return `Strategy 5 (Individual 115BBH | ₹5,000 × 4x | 7 Coins) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_FA1BA98177A9" || (r.strategy_id || "").includes("STRICT7500_10X_SWITCH")) {
+          return `Strategy 4 (Strict ₹7,500 × 10x | 20-Coin Switch + Shield 3) | Net ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_5B1C8EF621B6" || r.strategy_id === "PORTFOLIO_COMPOUND_SHIELD2") {
+          return `Strategy 1 (Compounding | ₹30k→₹100k Cap) | Net ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_A0DA8D09EAEB" || (r.strategy_id || "").includes("SHIELD3_FIXED_7500")) {
+          return `Strategy 3 (Strict ₹7,500 × 4x | Shield 3 Loss-Cut) | Net ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_3D3754CE6282" || (r.strategy_id || "").includes("FIXED_7500")) {
+          return `Strategy 2 (Strict ₹7,500 × 4x | No Compound) | Net ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        return `${r.coin_symbol} ${r.timeframe} | ${r.strategy_id} | Net ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+      };
+      const sortedRuns = [...(runsData.runs || [])].sort((a, b) => {
+        const prio = (x) => x.run_id === "RUN_A7EFEFC84518" ? 0 : (x.run_id === "RUN_99DD0D952387" ? 1 : (x.run_id === "RUN_B397295648BA" ? 2 : (x.run_id === "RUN_EB89709317C7" ? 3 : (x.run_id === "RUN_6F2939C9316A" ? 4 : (x.run_id === "RUN_BD561268A6F3" ? 5 : (x.run_id === "RUN_FA1BA98177A9" ? 6 : (x.run_id === "RUN_A0DA8D09EAEB" ? 7 : (x.run_id === "RUN_3D3754CE6282" ? 8 : (x.run_id === "RUN_5B1C8EF621B6" ? 9 : 10)))))))));
+        return prio(a) - prio(b);
+      });
+      const runOpts = sortedRuns.map(r => `<option value="${r.run_id}">${runLabel(r)}</option>`).join("");
+      sel.innerHTML = runOpts;
+      if (prevVal) sel.value = prevVal;
+      syncModeFromRun();
+
+      const fltRun = document.getElementById("flt-run");
+      const prevFltRun = fltRun.value || sel.value;
+      fltRun.innerHTML = `<option value="">All Runs</option>` + runOpts;
+      if (prevFltRun) fltRun.value = prevFltRun;
+
+      const jobs = [loadScanner(false), loadLeaderboard(), loadCoins(), loadPaper(), loadAccounting(), loadDbStatus()];
+      if (!isAuto || !initialReportsLoaded) {
+        jobs.push(loadRunReports(), loadBacktestTrades());
+        initialReportsLoaded = true;
+      }
+      await Promise.all(jobs);
+    }
+
+    async function loadScanner(refresh) {
+      const d = await (await fetch(`/api/scanner?refresh=${refresh ? 1 : 0}&offline=1`)).json();
+      document.getElementById("tbl-scanner").innerHTML = (d.signals || []).map(s =>
+        `<tr><td class="font-bold text-white">${s.coin_symbol}</td><td>${s.timeframe}</td><td>${s.strategy_id}</td><td class="font-bold ${s.signal==='LONG'?'text-green-400':(s.signal==='SHORT'?'text-red-400':'text-gray-400')}">${s.signal}</td><td>${s.market_condition}</td><td>${s.price}</td><td>${s.stop_loss}</td><td>${s.take_profit}</td><td>${s.rsi}</td><td>${s.adx}</td><td>${s.upper_wick_pct}/${s.lower_wick_pct}%</td><td>${s.htf_trend}</td><td>${s.oos_pf}</td></tr>`
+      ).join("") || `<tr><td colspan="13" class="text-gray-500 text-center">Run discovery to populate validated scanner strategies</td></tr>`;
+    }
+
+    async function loadLeaderboard() {
+      const c = document.getElementById("lb-coin").value;
+      const sp = document.getElementById("lb-split").value;
+      const d = await (await fetch(`/api/strategies/leaderboard?coin=${encodeURIComponent(c)}&split=${sp}`)).json();
+      document.getElementById("tbl-leaderboard").innerHTML = (d.strategies || []).map(s =>
+        `<tr><td class="font-bold">${s.strategy_id}</td><td>${s.coin_symbol}</td><td>${s.timeframe}</td><td>${s.status}</td><td>${Number(s.composite_score).toFixed(2)}</td><td>${s.total_trades}</td><td>${s.win_rate_pct}%</td><td>${s.profit_factor}</td><td>₹${fmt(s.expectancy_inr)}</td><td>${s.sharpe_ratio}</td><td>${s.max_drawdown_pct}%</td><td class="${s.net_profit_inr>=0?'text-green-400':'text-red-400'} font-bold">₹${fmt(s.net_profit_inr)}</td><td>${s.walk_forward_pass ? '✅' : '❌'}</td></tr>`
+      ).join("");
+    }
+
+    const MONTH_NAMES = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const fmtMonthName = (mk) => {
+      const parts = String(mk || "").split("-");
+      return parts.length === 2 ? `${MONTH_NAMES[parseInt(parts[1], 10)] || parts[1]} ${parts[0]}` : mk;
+    };
+    const fmtHrs = (h) => (h === null || h === undefined) ? "-" : `${Number(h).toFixed(1)}h`;
+
+    let reportData = null;
+    let activeSubTab = "yearly";
+    let expandedInlineYear = null;
+    let sub3State = { year: "", month: "", coin: "", date: "", exit_reason: "", page: 1, totalPages: 1, limit: 25, dayPage: 1, dayTotalPages: 1 };
+    let coinBreakPage = 1;
+    let tradePage = 1;
+    let tradeTotalPages = 1;
+
+    const getTaxMode = () => (document.getElementById("sel-tax-mode") || {}).value || "115bbh";
+
+    function selectStrategyMode(runId) {
+      if (!runId || runId === "OTHER") return;
+      const sel = document.getElementById("sel-run-id");
+      if (sel) sel.value = runId;
+      const fltRun = document.getElementById("flt-run");
+      if (fltRun) fltRun.value = runId;
+      resetDrilldown();
+      loadRunReports();
+      loadBacktestTrades();
+    }
+
+    function syncModeFromRun() {
+      const sel = document.getElementById("sel-run-id");
+      const modeSel = document.getElementById("sel-strategy-mode");
+      if (!sel || !modeSel) return;
+      const v = sel.value;
+      modeSel.value = (v === "RUN_A7EFEFC84518" || v === "RUN_99DD0D952387" || v === "RUN_B397295648BA" || v === "RUN_EB89709317C7" || v === "RUN_6F2939C9316A" || v === "RUN_BD561268A6F3" || v === "RUN_FA1BA98177A9" || v === "RUN_5B1C8EF621B6" || v === "RUN_3D3754CE6282" || v === "RUN_A0DA8D09EAEB") ? v : "OTHER";
+    }
+
+    function resetDrilldown() {
+      expandedInlineYear = null;
+      sub3State = { year: "", month: "", coin: "", date: "", exit_reason: "", page: 1, totalPages: 1, limit: 25, dayPage: 1, dayTotalPages: 1 };
+      coinBreakPage = 1;
+    }
+
+    function switchReportSubTab(tabName) {
+      activeSubTab = tabName;
+      ["yearly", "monthly", "trades", "coins"].forEach(t => {
+        const el = document.getElementById(`subtab-${t}`);
+        const btn = document.getElementById(`subtab-btn-${t}`);
+        if (el) el.classList.toggle("hidden", t !== tabName);
+        if (btn) {
+          btn.classList.toggle("subtab-active", t === tabName);
+          btn.classList.toggle("text-gray-400", t !== tabName);
+        }
+      });
+      if (tabName === "trades") loadSub3Data();
+      if (tabName === "coins") renderSub4Coins();
+    }
+
+    function drawSvgEquityChart(equityData) {
+      const container = document.getElementById("svg-equity-chart");
+      if (!container || !equityData || equityData.length < 2) {
+        if (container) container.innerHTML = '<span class="text-xs text-gray-500">Insufficient points for curve</span>';
+        return;
+      }
+      const minVal = Math.min(...equityData);
+      const maxVal = Math.max(...equityData);
+      const range = (maxVal - minVal) || 1;
+      const w = 760, h = 95, padX = 16, padY = 12;
+      const pts = equityData.map((val, idx) => {
+        const x = padX + (idx / (equityData.length - 1)) * (w - 2 * padX);
+        const y = h - padY - ((val - minVal) / range) * (h - 2 * padY);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+      container.innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-full overflow-visible">
+          <defs><linearGradient id="eqGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#10b981" stop-opacity="0.35"/><stop offset="100%" stop-color="#10b981" stop-opacity="0.0"/>
+          </linearGradient></defs>
+          <line x1="${padX}" y1="${padY}" x2="${w - padX}" y2="${padY}" stroke="#374151" stroke-dasharray="3,3" stroke-width="1"/>
+          <line x1="${padX}" y1="${h/2}" x2="${w - padX}" y2="${h/2}" stroke="#374151" stroke-dasharray="3,3" stroke-width="1"/>
+          <line x1="${padX}" y1="${h - padY}" x2="${w - padX}" y2="${h - padY}" stroke="#374151" stroke-dasharray="3,3" stroke-width="1"/>
+          <polygon points="${padX},${h - padY} ${pts} ${w - padX},${h - padY}" fill="url(#eqGrad)"/>
+          <polyline fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/>
+        </svg>`;
+    }
+
+    function drawSvgMonthlyChart(months) {
+      const container = document.getElementById("svg-monthly-chart");
+      if (!container || !months || months.length === 0) {
+        if (container) container.innerHTML = '<span class="text-xs text-gray-500">No monthly data for chart</span>';
+        return;
+      }
+      const maxNet = Math.max(...months.map(m => Math.abs(m.net_pnl_inr))) || 1;
+      const w = 720, h = 95, barW = Math.min(34, Math.floor((w - 60) / Math.max(1, months.length)) - 6);
+      const gap = (w - (months.length * barW)) / (months.length + 1);
+      const centerY = h / 2;
+      const bars = months.map((m, idx) => {
+        const x = gap + idx * (barW + gap);
+        const barH = (Math.abs(m.net_pnl_inr) / maxNet) * (centerY - 14);
+        const isPos = m.net_pnl_inr >= 0;
+        const y = isPos ? (centerY - barH) : centerY;
+        const color = isPos ? "#10b981" : "#ef4444";
+        const shortM = fmtMonthName(m.month_key).split(" ")[0];
+        const kLbl = `${isPos ? '+' : ''}${Math.round(m.net_pnl_inr / 1000)}k`;
+        return `<g>
+          <rect x="${x}" y="${y}" width="${barW}" height="${Math.max(2, barH)}" fill="${color}" rx="3"/>
+          <text x="${x + barW/2}" y="${h - 2}" fill="#9ca3af" font-size="9" text-anchor="middle" font-family="monospace">${shortM}</text>
+          <text x="${x + barW/2}" y="${isPos ? (y - 3) : (y + barH + 9)}" fill="${color}" font-size="8" font-weight="bold" text-anchor="middle" font-family="monospace">${kLbl}</text>
+        </g>`;
+      }).join("");
+      container.innerHTML = `<svg viewBox="0 0 ${w} ${h}" class="w-full h-full overflow-visible"><line x1="0" y1="${centerY}" x2="${w}" y2="${centerY}" stroke="#4b5563" stroke-width="1"/>${bars}</svg>`;
+    }
+
+    async function loadRunReports() {
+      const runId = document.getElementById("sel-run-id").value;
+      if (!runId) return;
+      const tm = getTaxMode();
+      const [dd, rep] = await Promise.all([
+        fetch(`/api/backtest/drilldown/${runId}?day_page=1&day_size=30&tax_mode=${encodeURIComponent(tm)}`).then(r => r.json()),
+        fetch(`/api/backtest/reports/${runId}`).then(r => r.json()),
+      ]);
+      reportData = dd;
+      const run = dd.run || {};
+      const startCap = Number(run.initial_capital_inr || 30000);
+      const effTax = Number(run.effective_tax_inr !== undefined ? run.effective_tax_inr : (run.estimated_tax_inr || 0));
+      const effNet = Number(run.effective_net_pocket_inr !== undefined ? run.effective_net_pocket_inr : (run.final_net_profit_inr || 0));
+      const isProfitScale30k = (run.strategy_id || "").includes("PROFIT_SCALE_30K") || run.run_id === "RUN_A7EFEFC84518";
+      const isMaxPocket30k = (run.strategy_id || "").includes("MAX_POCKET_30K") || run.run_id === "RUN_99DD0D952387";
+      const isSuper30k = (run.strategy_id || "").includes("SUPER_30K_115BBH") || run.run_id === "RUN_B397295648BA";
+      const isLossCutStrict = (run.strategy_id || "").includes("LOSS_CUT_STRICT7500") || run.run_id === "RUN_EB89709317C7";
+      const isLossCut = (run.strategy_id || "").includes("LOSS_CUT_SHIELD4") || run.run_id === "RUN_6F2939C9316A";
+      const isInd115 = (run.strategy_id || "").includes("INDIVIDUAL_115BBH") || run.run_id === "RUN_BD561268A6F3";
+      const isStrict10x = (run.strategy_id || "").includes("STRICT7500_10X") || run.run_id === "RUN_FA1BA98177A9";
+      const isShield3 = (run.strategy_id || "").includes("SHIELD3") || run.run_id === "RUN_A0DA8D09EAEB";
+      const isFixed7500 = isProfitScale30k || isMaxPocket30k || isSuper30k || isLossCutStrict || isInd115 || isStrict10x || (run.strategy_id || "").includes("FIXED_7500") || run.run_id === "RUN_3D3754CE6282" || isShield3;
+      const isComp = !isFixed7500 && (isLossCut || (run.strategy_id || "").includes("COMPOUND") || Number(run.final_net_profit_inr) > 250000);
+      const marginBadge = isProfitScale30k
+        ? "Strategy 9: Profit-Scale ₹30K (Starts ₹10k, Reinvests Realized Profit up to ₹25k Cap × 12x | RSI 35-62 | 9/11 Green Mo in 2026)"
+        : (isMaxPocket30k
+        ? "Strategy 8: Max-Pocket ₹30K (Strict ₹10,000 × 12x × 3 Slots | RSI 35-62 Non-Exhaustion | 65.8% WR | Min Wallet ₹30,000)"
+        : (isSuper30k
+          ? "Strategy 7: Super ₹30K Sec 115BBH (Strict ₹7,500 × 10x × 3 Slots | Anti-Cluster + BTC 1h+4h | Min Wallet ₹27,321)"
+          : (isLossCutStrict
+          ? "Strategy 6B: Strict ₹7,500 Max Margin × 10x Lev | Loss-Cutter Shield 4 (BTC Align + ADX<=38 + BE@1.0R + No LTC)"
+          : (isLossCut
+            ? "Strategy 6A: Compounding Loss-Cutter Shield 4 (BTC Align + ADX<=38 + BE@1.15R + No LTC | Max ₹150k)"
+            : (isInd115
+              ? "Strategy 5: Individual Sec 115BBH Safe (₹5,000 × 4x Lev | 7 Elite 4h Coins | No Loss Offset)"
+              : (isStrict10x
+                ? "Strategy 4: Strict ₹7,500 Max Margin × 10x Lev (20-Coin Regime Switch + Shield 3 | Audited)"
+                : (isShield3
+                  ? "Strategy 3: Strict ₹7,500 Margin × 4x | Shield 3 Loss-Cut"
+                  : (isFixed7500 ? "Strategy 2: Strict ₹7,500 Margin × 4x Lev (No Compounding)" : (isComp ? "Strategy 1: Compounding 25% Wallet (Max ₹100k Cap)" : "Fixed Cap: ₹10k / Trade")))))))));
+
+      document.getElementById("run-feasibility").innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-3">
+            <span><span class="text-gray-400 uppercase text-2xs">Run:</span> <b class="text-white">${run.coin_symbol} (${run.timeframe})</b></span>
+            <span class="text-gray-600">|</span>
+            <span><span class="text-gray-400 uppercase text-2xs">Start:</span> <b class="text-white">₹${fmt(startCap)}</b></span>
+            <span class="text-gray-600">|</span>
+            <span><span class="text-gray-400 uppercase text-2xs">Sizing:</span> <b class="text-indigo-300">${marginBadge}</b></span>
+            <span class="text-gray-600">|</span>
+            <span><span class="text-gray-400 uppercase text-2xs">${tm === '115bbh' ? 'Sec 115BBH Tax (No Offset)' : 'Est Tax 31.2% (43(5))'}:</span> <b class="text-red-400">₹${fmt(effTax)}</b></span>
+          </div>
+          <div class="text-yellow-300 text-2xs">${tm === '115bbh' ? 'Individual Sec 115BBH Active: Every win pays 31.2% tax; SL losses do NOT reduce tax — Yearly/Monthly/Trade sums match 100%.' : (run.feasibility_notes || "")}</div>
+        </div>`;
+
+      const yrs = dd.yearly || [];
+      const yrCount = Math.max(1, yrs.length);
+      const finNet = effNet;
+      const annNet = finNet / yrCount;
+      const moNet = finNet / Math.max(1, (dd.monthly || []).length || (yrCount * 12));
+      document.getElementById("bot4-cum-net").innerText = `${finNet >= 0 ? '+' : ''}₹${fmt(finNet)}`;
+      document.getElementById("bot4-cum-net").className = `text-lg font-bold mt-1 ${finNet >= 0 ? 'text-green-400' : 'text-red-400'}`;
+      document.getElementById("bot4-cum-sub").innerText = `₹${fmt(startCap)} Base • ${run.total_trades || 0} Trades`;
+      document.getElementById("bot4-ann-net").innerText = `${annNet >= 0 ? '+' : ''}₹${fmt(annNet)} / yr`;
+      document.getElementById("bot4-ann-roi").innerText = `~${((annNet / startCap) * 100).toFixed(1)}% Annual ROI`;
+      document.getElementById("bot4-mo-net").innerText = `${moNet >= 0 ? '+' : ''}₹${fmt(moNet)} / mo`;
+      document.getElementById("bot4-wr-pf").innerText = `${run.win_rate_pct || 0}% | PF ${run.profit_factor || 0}`;
+      document.getElementById("bot4-dd-sub").innerText = `Max DD ${run.max_drawdown_pct || 0}% | Sharpe ${run.sharpe_ratio || 0}`;
+      document.getElementById("svg-equity-label").innerText = `₹${fmt(startCap)} → ₹${fmt(startCap + finNet)} Post-Tax`;
+      drawSvgEquityChart(dd.equity_curve || []);
+
+      // Populate Yearly & Sub-tab selectors
+      renderYearlyMatrixTable();
+      const ySel = document.getElementById("monthly-year-select");
+      const sub3YSel = document.getElementById("sub3-year");
+      ySel.innerHTML = yrs.map(y => `<option value="${y.year}">${y.year_window || y.year} (${y.trades}t)</option>`).join("");
+      sub3YSel.innerHTML = `<option value="">All Years</option>` + yrs.map(y => `<option value="${y.year}">${y.year}</option>`).join("");
+      if (yrs.length) {
+        const lastY = String(yrs[yrs.length - 1].year);
+        if (!ySel.value) ySel.value = lastY;
+        await onMonthlyYearSelect(ySel.value);
+      }
+      const sub3MSel = document.getElementById("sub3-month");
+      sub3MSel.innerHTML = `<option value="">All Months</option>` + (dd.monthly || []).map(m => `<option value="${m.month_key}">${fmtMonthName(m.month_key)} (${m.trades}t)</option>`).join("");
+
+      document.getElementById("tbl-wick").innerHTML = (rep.wick_summary || []).map(w =>
+        `<tr><td class="font-bold">${w.wick_classification}</td><td>${w.count}</td><td>₹${fmt(w.avg_net_inr)}</td><td>${w.avg_upper_wick}%</td><td>${w.avg_lower_wick}%</td></tr>`
+      ).join("") || `<tr><td colspan="5" class="text-gray-500 text-center">No wick forensics in this run</td></tr>`;
+    }
+
+    function renderYearlyMatrixTable() {
+      const yrs = (reportData && reportData.yearly) || [];
+      const tbody = document.getElementById("tbl-yearly");
+      if (!yrs.length) {
+        tbody.innerHTML = `<tr><td colspan="11" class="p-4 text-center text-gray-500">No yearly records</td></tr>`;
+        return;
+      }
+      let html = "";
+      yrs.forEach(y => {
+        const isExp = String(expandedInlineYear) === String(y.year);
+        html += `
+          <tr onclick="toggleInlineYearMonths('${y.year}')" class="hover:bg-gray-850 transition cursor-pointer ${isExp ? 'bg-indigo-950/30' : ''}">
+            <td class="p-2.5 font-bold whitespace-nowrap">
+              <span class="text-indigo-400 flex items-center gap-1.5">
+                <i class="fas fa-chevron-${isExp ? 'up' : 'down'} text-3xs"></i> ${y.year_window || y.year}
+              </span>
+              <span class="text-3xs text-gray-400 font-normal">Click to expand Months</span>
+            </td>
+            <td class="p-2.5 whitespace-nowrap">
+              <span class="font-bold text-white">${y.trades}</span>
+              <span class="text-3xs text-gray-400 block">${y.wins}W / ${y.losses}L (${y.win_rate_pct}%)</span>
+            </td>
+            <td class="p-2.5 whitespace-nowrap text-2xs">
+              <span class="text-green-400 font-semibold">🎯 ${y.tp_hits} TP</span>
+              <span class="text-red-400 font-semibold ml-1.5">🛑 ${y.sl_hits} SL</span>
+              ${Number(y.be_hits || 0) > 0 ? `<span class="text-blue-400 font-semibold ml-1.5">🛡️ ${y.be_hits} BE</span>` : ""}
+            </td>
+            <td class="p-2.5 whitespace-nowrap text-2xs">
+              <span class="text-green-300">TP: ${fmtHrs(y.avg_tp_hours)}</span>
+              <span class="text-red-300 block">SL: ${fmtHrs(y.avg_sl_hours)}</span>
+            </td>
+            <td class="p-2.5 text-2xs text-gray-300 max-w-xs truncate" title="${y.unique_coins || ''}">
+              <span class="px-1.5 py-0.5 rounded bg-gray-800 border border-gray-700 text-3xs">${y.unique_coins || '-'}</span>
+            </td>
+            <td class="p-2.5 text-gray-300">₹${fmt(y.expenses_inr)}</td>
+            <td class="p-2.5 text-yellow-400">₹${fmt(y.tds_inr)}</td>
+            <td class="p-2.5 ${y.net_pnl_inr >= 0 ? 'text-gray-200' : 'text-red-400'}">
+              ${y.net_pnl_inr >= 0 ? '+' : ''}₹${fmt(y.net_pnl_inr)}
+            </td>
+            <td class="p-2.5 text-red-400">₹${fmt(y.tax_inr)}</td>
+            <td class="p-2.5 font-bold whitespace-nowrap ${y.net_post_tax_inr >= 0 ? 'text-green-400' : 'text-red-400'}">
+              ${y.net_post_tax_inr >= 0 ? '+' : ''}₹${fmt(y.net_post_tax_inr)}
+            </td>
+            <td class="p-2.5 font-bold ${y.annual_roi_pct >= 0 ? 'text-green-400' : 'text-red-400'}">
+              ${y.annual_roi_pct >= 0 ? '+' : ''}${y.annual_roi_pct}%
+            </td>
+            <td class="p-2.5 text-right whitespace-nowrap">
+              <button onclick="event.stopPropagation(); selectYearAndOpenMonthly('${y.year}')" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-3xs font-bold transition">
+                Months 1-12 ↗
+              </button>
+            </td>
+          </tr>
+          <tr id="yr-drawer-${y.year}" class="${isExp ? '' : 'hidden'} bg-gray-950 border-y border-indigo-900/60"></tr>`;
+      });
+      tbody.innerHTML = html;
+      if (expandedInlineYear) loadInlineYearMonths(expandedInlineYear);
+    }
+
+    async function toggleInlineYearMonths(year) {
+      expandedInlineYear = (String(expandedInlineYear) === String(year)) ? null : String(year);
+      renderYearlyMatrixTable();
+    }
+
+    async function loadInlineYearMonths(year) {
+      const runId = document.getElementById("sel-run-id").value;
+      const drawer = document.getElementById(`yr-drawer-${year}`);
+      if (!drawer || !runId) return;
+      drawer.innerHTML = `<td colspan="12" class="p-4 text-center text-gray-400 text-xs"><i class="fas fa-spinner fa-spin mr-2 text-indigo-400"></i>Loading Months for ${year}...</td>`;
+      const dd = await fetch(`/api/backtest/drilldown/${runId}?year=${year}&day_size=30&tax_mode=${encodeURIComponent(getTaxMode())}`).then(r => r.json());
+      const months = dd.monthly || [];
+      drawer.innerHTML = `
+        <td colspan="12" class="p-4">
+          <div class="bg-gray-900 rounded-lg p-3.5 border border-indigo-900/60 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-gray-800">
+              <span class="text-xs font-bold text-white"><i class="fas fa-calendar text-green-400 mr-1.5"></i> ${year} Monthly Breakdown (Click any Month to inspect Days &amp; Paginated Trades)</span>
+              <button onclick="selectYearAndOpenMonthly('${year}')" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-3xs font-bold">Open Full Month Chart View ↗</button>
+            </div>
+            <div class="overflow-x-auto rounded border border-gray-800">
+              <table class="w-full text-left text-2xs font-mono">
+                <thead class="bg-gray-800 text-gray-400 uppercase text-3xs">
+                  <tr><th>MONTH</th><th>TRADES (W/L)</th><th>TP / SL / BE</th><th>WINS (+) / SL (-)</th><th>GROSS (W-L)</th><th>COSTS ₹</th><th>PRE-TAX ₹</th><th>31.2% TAX</th><th>TRUE NET POCKET</th><th class="text-right">INSPECT</th></tr>
+                </thead>
+                <tbody class="divide-y divide-gray-800">
+                  ${months.map(m => `
+                    <tr onclick="toggleMonthInnerTrades('${m.month_key}', 'yr-${m.month_key}', event)" class="hover:bg-gray-800/60 cursor-pointer">
+                      <td class="p-2 font-bold text-indigo-300">${fmtMonthName(m.month_key)}</td>
+                      <td class="p-2">${m.trades} (${m.wins}W/${m.losses}L • ${m.win_rate_pct}%)</td>
+                      <td class="p-2">🎯 ${m.tp_hits} • 🛑 ${m.sl_hits}${m.be_hits>0 ? ` • 🛡️ ${m.be_hits}` : ''}</td>
+                      <td class="p-2 whitespace-nowrap"><span class="text-green-400">+₹${fmt(m.gross_wins_inr)}</span> <span class="text-gray-500">/</span> <span class="text-red-400">₹${fmt(m.gross_losses_inr)}</span></td>
+                      <td class="p-2 ${m.gross_pnl_inr>=0?'text-green-400':'text-red-400'}">₹${fmt(m.gross_pnl_inr)}</td>
+                      <td class="p-2 text-gray-300">₹${fmt(m.expenses_inr)}</td>
+                      <td class="p-2 ${m.net_pnl_inr>=0?'text-gray-200':'text-red-400'}">${m.net_pnl_inr>=0?'+':''}₹${fmt(m.net_pnl_inr)}</td>
+                      <td class="p-2 text-red-400">₹${fmt(m.tax_inr)}</td>
+                      <td class="p-2 font-bold ${m.net_post_tax_inr>=0?'text-green-400':'text-red-400'}">${m.net_post_tax_inr>=0?'+':''}₹${fmt(m.net_post_tax_inr)}</td>
+                      <td class="p-2 text-right"><button class="px-2 py-0.5 bg-indigo-600 text-white rounded text-3xs font-bold">Days &amp; Trades <i class="fas fa-chevron-down ml-1" id="chevron-yr-${m.month_key}"></i></button></td>
+                    </tr>
+                    <tr id="drawer-yr-${m.month_key}" class="hidden bg-gray-950 border-y border-indigo-900/50"></tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </td>`;
+    }
+
+    async function selectYearAndOpenMonthly(year) {
+      document.getElementById("monthly-year-select").value = String(year);
+      await onMonthlyYearSelect(year);
+      switchReportSubTab("monthly");
+    }
+
+    async function onMonthlyYearSelect(year) {
+      const runId = document.getElementById("sel-run-id").value;
+      if (!runId || !year) return;
+      const dd = await fetch(`/api/backtest/drilldown/${runId}?year=${year}&day_size=30&tax_mode=${encodeURIComponent(getTaxMode())}`).then(r => r.json());
+      const yrObj = (dd.yearly || []).find(y => String(y.year) === String(year)) || {};
+      const months = dd.monthly || [];
+
+      document.getElementById("monthly-summary-badges").innerHTML = `
+        <span class="px-2.5 py-1 bg-gray-800 text-gray-300 rounded border border-gray-700">Trades: <strong class="text-white">${yrObj.trades || 0}</strong></span>
+        <span class="px-2.5 py-1 bg-gray-800 text-gray-300 rounded border border-gray-700">Win Rate: <strong class="text-green-400">${yrObj.win_rate_pct || 0}%</strong></span>
+        <span class="px-2.5 py-1 bg-gray-800 text-gray-300 rounded border border-gray-700">Avg TP/SL: <strong class="text-indigo-300">${fmtHrs(yrObj.avg_tp_hours)} / ${fmtHrs(yrObj.avg_sl_hours)}</strong></span>
+        <span class="px-2.5 py-1 bg-gray-800 text-gray-300 rounded border border-gray-700">True Net Pocket: <strong class="${(yrObj.net_post_tax_inr||0)>=0?'text-green-400':'text-red-400'}">₹${fmt(yrObj.net_post_tax_inr)}</strong></span>
+        <span class="px-2.5 py-1 bg-gray-800 text-yellow-300 rounded border border-gray-700">ROI: <strong>${yrObj.annual_roi_pct || 0}%</strong></span>`;
+
+      drawSvgMonthlyChart(months);
+      document.getElementById("tbl-monthly").innerHTML = months.map(m => `
+        <tr onclick="toggleMonthInnerTrades('${m.month_key}', 'mo-${m.month_key}', event)" class="hover:bg-gray-850 transition cursor-pointer">
+          <td class="p-2.5 font-bold whitespace-nowrap"><span class="text-indigo-400">${fmtMonthName(m.month_key)}</span><span class="text-3xs text-gray-400 block">${m.month_key}</span></td>
+          <td class="p-2.5 whitespace-nowrap"><span class="font-bold text-white">${m.trades}</span><span class="text-3xs text-gray-400 block">${m.wins}W / ${m.losses}L (${m.longs}L/${m.shorts}S)</span></td>
+          <td class="p-2.5 font-bold ${m.win_rate_pct>=50?'text-green-400':'text-yellow-400'}">${m.win_rate_pct}%</td>
+          <td class="p-2.5 whitespace-nowrap text-2xs"><span class="text-green-400">🎯 ${m.tp_hits} TP</span> <span class="text-red-400 ml-1">🛑 ${m.sl_hits} SL</span>${m.be_hits>0 ? ` <span class="text-blue-400 ml-1">🛡️ ${m.be_hits}</span>`:''}</td>
+          <td class="p-2.5 text-2xs whitespace-nowrap"><span class="text-green-300">${fmtHrs(m.avg_tp_hours)}</span> / <span class="text-red-300">${fmtHrs(m.avg_sl_hours)}</span></td>
+          <td class="p-2.5 text-2xs text-gray-300 max-w-xs truncate"><span class="px-1.5 py-0.5 rounded bg-gray-800 border border-gray-700 text-3xs">${m.unique_coins || '-'}</span></td>
+          <td class="p-2.5 whitespace-nowrap text-2xs"><span class="text-green-400">+₹${fmt(m.gross_wins_inr)}</span> <span class="text-gray-500">/</span> <span class="text-red-400">₹${fmt(m.gross_losses_inr)}</span></td>
+          <td class="p-2.5 ${m.gross_pnl_inr>=0?'text-green-400':'text-red-400'}">₹${fmt(m.gross_pnl_inr)}</td>
+          <td class="p-2.5 text-gray-300">₹${fmt(m.expenses_inr)}</td>
+          <td class="p-2.5 ${m.net_pnl_inr>=0?'text-gray-200':'text-red-400'}">${m.net_pnl_inr>=0?'+':''}₹${fmt(m.net_pnl_inr)}</td>
+          <td class="p-2.5 text-red-400">₹${fmt(m.tax_inr)}</td>
+          <td class="p-2.5 font-bold ${m.net_post_tax_inr>=0?'text-green-400':'text-red-400'}">${m.net_post_tax_inr>=0?'+':''}₹${fmt(m.net_post_tax_inr)}</td>
+          <td class="p-2.5 font-bold ${m.monthly_roi_pct>=0?'text-green-400':'text-red-400'}">${m.monthly_roi_pct>=0?'+':''}${m.monthly_roi_pct}%</td>
+          <td class="p-2.5 text-right whitespace-nowrap">
+            <button onclick="event.stopPropagation(); toggleMonthInnerTrades('${m.month_key}', 'mo-${m.month_key}', event)" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-3xs font-bold inline-flex items-center">
+              <span>Inspect ${m.trades} Trades</span><i class="fas fa-chevron-down text-3xs ml-1.5" id="chevron-mo-${m.month_key}"></i>
+            </button>
+          </td>
+        </tr>
+        <tr id="drawer-mo-${m.month_key}" class="hidden bg-gray-950 border-y border-indigo-900/60"></tr>
+      `).join("") || `<tr><td colspan="14" class="p-4 text-center text-gray-500">No monthly data for ${year}</td></tr>`;
+    }
+
+    function toggleMonthInnerTrades(monthKey, domKey, evt) {
+      if (evt) evt.stopPropagation();
+      const drawer = document.getElementById(`drawer-${domKey}`);
+      const chev = document.getElementById(`chevron-${domKey}`);
+      if (!drawer) return;
+      const isHidden = drawer.classList.contains("hidden");
+      drawer.classList.toggle("hidden", !isHidden);
+      if (chev) chev.className = `fas fa-chevron-${isHidden ? 'up' : 'down'} text-3xs ml-1.5`;
+      if (isHidden) loadDrawerMonthTrades(monthKey, domKey, 1, 5, "");
+    }
+
+    async function loadDrawerMonthTrades(monthKey, domKey, page = 1, limit = 5, dayFilter = "") {
+      const runId = document.getElementById("sel-run-id").value;
+      const drawer = document.getElementById(`drawer-${domKey}`);
+      if (!drawer || !runId) return;
+      drawer.innerHTML = `<td colspan="14" class="p-4 text-center text-gray-400 text-xs"><i class="fas fa-spinner fa-spin mr-2 text-indigo-400"></i>Loading days &amp; trades for ${monthKey} (Limit ${limit})...</td>`;
+
+      const tm = encodeURIComponent(getTaxMode());
+      const [ddDays, trRes] = await Promise.all([
+        fetch(`/api/backtest/drilldown/${runId}?month=${encodeURIComponent(monthKey)}&day_page=1&day_size=35&tax_mode=${tm}`).then(r => r.json()),
+        fetch(`/api/backtest/trades?run_id=${encodeURIComponent(runId)}&month=${encodeURIComponent(monthKey)}&date=${encodeURIComponent(dayFilter)}&page=${page}&page_size=${limit}&tax_mode=${tm}`).then(r => r.json()),
+      ]);
+      const days = ddDays.daily || [];
+      const trades = trRes.trades || [];
+      const total = trRes.total_count || 0;
+      const curPage = trRes.page || 1;
+      const totalPages = trRes.total_pages || 1;
+      const startRow = total === 0 ? 0 : (curPage - 1) * limit + 1;
+      const endRow = Math.min(total, curPage * limit);
+
+      const dayPills = `<button onclick="loadDrawerMonthTrades('${monthKey}', '${domKey}', 1, ${limit}, '')" class="px-2 py-0.5 rounded text-3xs font-mono border ${!dayFilter ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-gray-800 text-gray-300 border-gray-700'}">All Days (${days.length})</button>` +
+        days.map(d => `<button onclick="loadDrawerMonthTrades('${monthKey}', '${domKey}', 1, ${limit}, '${d.trade_date}')" class="px-2 py-0.5 rounded text-3xs font-mono border ${dayFilter===d.trade_date ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-gray-800 text-gray-300 border-gray-700 hover:bg-gray-700'}">${d.trade_date.slice(5)} (${d.trades}t • <span class="${d.net_post_tax_inr>=0?'text-green-400':'text-red-400'}">${d.net_post_tax_inr>=0?'+':''}₹${Math.round(d.net_post_tax_inr)}</span>)</button>`).join("");
+
+      drawer.innerHTML = `
+        <td colspan="14" class="p-4">
+          <div class="bg-gray-900 rounded-lg p-3.5 border border-gray-800 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-gray-800">
+              <div class="flex flex-wrap items-center gap-2 text-2xs font-mono">
+                <span class="text-white font-bold text-xs"><i class="fas fa-microscope text-indigo-400 mr-1"></i> ${fmtMonthName(monthKey)} Days &amp; Trades Audit</span>
+                <span class="px-2 py-0.5 rounded bg-gray-800 border border-gray-700 text-gray-300">${total} Matching Trades</span>
+              </div>
+              <div class="flex items-center gap-2 text-2xs font-mono">
+                <span class="text-gray-400">Limit:</span>
+                <select onchange="loadDrawerMonthTrades('${monthKey}', '${domKey}', 1, Number(this.value), '${dayFilter}')" class="bg-gray-800 border border-gray-700 text-white rounded px-2 py-0.5">
+                  ${[5, 10, 25, 50].map(n => `<option value="${n}" ${n===limit?'selected':''}>${n} / page</option>`).join("")}
+                </select>
+                <button onclick="openMonthInSub3('${monthKey}', '${dayFilter}')" class="px-2.5 py-1 bg-indigo-700 hover:bg-indigo-600 text-white rounded font-bold">Open Full View ↗</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 items-center">${dayPills}</div>
+            <div class="overflow-x-auto rounded border border-gray-800">
+              <table class="w-full text-left text-2xs font-mono">
+                <thead class="bg-gray-800 text-gray-400 uppercase text-3xs">
+                  <tr><th class="p-2"># / ID</th><th class="p-2">ENTRY → EXIT (DUR)</th><th class="p-2">COIN &amp; SIDE</th><th class="p-2">MARGIN (LEV / POS)</th><th class="p-2">PRICE → EXIT</th><th class="p-2">SL / TP</th><th class="p-2">TARGET</th><th class="p-2">GROSS</th><th class="p-2">COSTS</th><th class="p-2">TDS</th><th class="p-2">31.2% TAX</th><th class="p-2">TRUE NET POCKET</th></tr>
+                </thead>
+                <tbody class="divide-y divide-gray-800 bg-gray-900/60">
+                  ${trades.map((t, idx) => renderTradeRowHtml(t, startRow + idx)).join("") || `<tr><td colspan="12" class="p-3 text-center text-gray-500">No trades found.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+            <div class="flex flex-wrap items-center justify-between text-2xs font-mono bg-gray-950 p-2 rounded border border-gray-800">
+              <span class="text-gray-400">Showing trades <strong class="text-white">${startRow}–${endRow}</strong> of <strong class="text-indigo-400">${total}</strong></span>
+              <div class="flex items-center space-x-2">
+                <button onclick="loadDrawerMonthTrades('${monthKey}', '${domKey}', ${curPage - 1}, ${limit}, '${dayFilter}')" ${curPage <= 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded bg-gray-800 border border-gray-700 disabled:opacity-40 text-gray-200 font-bold">&larr; Prev ${limit}</button>
+                <span class="text-gray-300 font-bold">Page ${curPage} of ${totalPages}</span>
+                <button onclick="loadDrawerMonthTrades('${monthKey}', '${domKey}', ${curPage + 1}, ${limit}, '${dayFilter}')" ${curPage >= totalPages ? 'disabled' : ''} class="px-2.5 py-1 rounded bg-gray-800 border border-gray-700 disabled:opacity-40 text-gray-200 font-bold">Next ${limit} &rarr;</button>
+              </div>
+            </div>
+          </div>
+        </td>`;
+    }
+
+    function renderTradeRowHtml(t, seqNum = null) {
+      const exp = Number(t.fee_inr||0) + Number(t.gst_inr||0) + Number(t.funding_inr||0) + Number(t.slippage_inr||0);
+      const posSize = Number(t.position_size_inr || (Number(t.margin_inr||0) * Number(t.leverage||1)));
+      const tax31 = Number(t.est_tax_inr || 0);
+      const pocket = Number(t.net_in_pocket_inr !== undefined ? t.net_in_pocket_inr : (Number(t.net_pnl_inr||0) - tax31));
+      const isTp = (t.exit_reason || "").includes("TP");
+      const isSl = (t.exit_reason || "").includes("SL");
+      const badgeCls = isTp ? "bg-green-950 text-green-300 border-green-800" : (isSl ? "bg-red-950 text-red-300 border-red-800" : "bg-blue-950 text-blue-300 border-blue-800");
+      return `
+        <tr class="hover:bg-gray-800/60 transition">
+          <td class="p-2 whitespace-nowrap">${seqNum ? `<span class="text-gray-400">#${seqNum}</span> ` : ""}<strong class="text-white">${t.trade_id}</strong></td>
+          <td class="p-2 whitespace-nowrap text-gray-300">${t.entry_dt} → ${t.exit_dt}<span class="text-indigo-300 block">${fmtHrs(t.duration_hours)}</span></td>
+          <td class="p-2 whitespace-nowrap"><span class="font-bold text-white">${t.coin_symbol}</span> <span class="text-gray-400">${t.timeframe}</span><span class="block font-bold ${t.side==='LONG'?'text-green-400':'text-red-400'}">${t.side}</span></td>
+          <td class="p-2 whitespace-nowrap text-indigo-300">₹${fmt(t.margin_inr)}<span class="text-gray-400 block">${t.leverage}x (₹${Math.round(posSize).toLocaleString('en-IN')})</span></td>
+          <td class="p-2 whitespace-nowrap">${t.entry_price} → <strong class="text-white">${t.exit_price}</strong></td>
+          <td class="p-2 whitespace-nowrap text-gray-400">${t.stop_loss} / ${t.take_profit}</td>
+          <td class="p-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded border text-3xs font-bold ${badgeCls}">${t.exit_reason}</span></td>
+          <td class="p-2 whitespace-nowrap font-bold ${t.gross_pnl_inr>=0?'text-green-400':'text-red-400'}">${t.gross_pnl_inr>=0?'+':''}₹${fmt(t.gross_pnl_inr)}</td>
+          <td class="p-2 text-gray-300">₹${fmt(exp)}</td>
+          <td class="p-2 text-yellow-400">₹${fmt(t.tds_withheld_inr)}</td>
+          <td class="p-2 text-red-400">₹${fmt(tax31)}</td>
+          <td class="p-2 whitespace-nowrap font-bold ${pocket>=0?'text-green-400':'text-red-400'}">${pocket>=0?'+':''}₹${fmt(pocket)}</td>
+        </tr>`;
+    }
+
+    function openMonthInSub3(monthKey, dateStr = "") {
+      sub3State.year = monthKey ? monthKey.slice(0, 4) : "";
+      sub3State.month = monthKey || "";
+      sub3State.date = dateStr || "";
+      sub3State.page = 1;
+      sub3State.dayPage = 1;
+      document.getElementById("sub3-year").value = sub3State.year;
+      document.getElementById("sub3-month").value = sub3State.month;
+      document.getElementById("sub3-date").value = sub3State.date;
+      switchReportSubTab("trades");
+    }
+
+    function setSub3ExitFilter(val) {
+      sub3State.exit_reason = val;
+      sub3State.page = 1;
+      ["ALL", "TP_HIT", "SL_HIT", "BREAKEVEN_LOCK"].forEach(k => {
+        const el = document.getElementById(`sub3-pill-${k}`);
+        if (!el) return;
+        const active = (k === (val || "ALL"));
+        el.className = active ? "px-3 py-1 bg-indigo-600 text-white rounded font-bold" : "px-3 py-1 bg-gray-800 text-gray-300 hover:text-white rounded";
+      });
+      loadSub3Data();
+    }
+
+    function resetSub3Filters() {
+      sub3State = { year: "", month: "", coin: "", date: "", exit_reason: "", page: 1, totalPages: 1, limit: Number(document.getElementById("sub3-limit").value || 25), dayPage: 1, dayTotalPages: 1 };
+      document.getElementById("sub3-year").value = "";
+      document.getElementById("sub3-month").value = "";
+      document.getElementById("sub3-coin").value = "";
+      document.getElementById("sub3-date").value = "";
+      setSub3ExitFilter("");
+    }
+
+    function changeDayPage(delta) {
+      const next = sub3State.dayPage + delta;
+      if (next >= 1 && next <= sub3State.dayTotalPages) {
+        sub3State.dayPage = next;
+        loadSub3Data();
+      }
+    }
+
+    function goToSub3Page(p) {
+      const target = Math.max(1, Math.min(sub3State.totalPages, p));
+      if (target !== sub3State.page) {
+        sub3State.page = target;
+        loadSub3Data();
+      }
+    }
+
+    async function loadSub3Data() {
+      const runId = document.getElementById("sel-run-id").value;
+      if (!runId) return;
+      const tm = getTaxMode();
+      const dqs = new URLSearchParams({
+        year: sub3State.year, coin: sub3State.coin, month: sub3State.month,
+        day_page: sub3State.dayPage, day_size: 20, tax_mode: tm,
+      });
+      const tqs = new URLSearchParams({
+        run_id: runId, year: sub3State.year, month: sub3State.month,
+        coin: sub3State.coin, date: sub3State.date, exit_reason: sub3State.exit_reason,
+        page: sub3State.page, page_size: sub3State.limit, tax_mode: tm,
+      });
+      const [dd, tr] = await Promise.all([
+        fetch(`/api/backtest/drilldown/${runId}?${dqs}`).then(r => r.json()),
+        fetch(`/api/backtest/trades?${tqs}`).then(r => r.json()),
+      ]);
+
+      const dp = dd.day_pagination || { page: 1, total_pages: 1, total_count: 0 };
+      sub3State.dayPage = dp.page;
+      sub3State.dayTotalPages = dp.total_pages;
+      document.getElementById("day-page-info").innerText = `Page ${dp.page} of ${dp.total_pages} (${dp.total_count} trading days)`;
+      document.getElementById("tbl-daily").innerHTML = (dd.daily || []).map(d => `
+        <tr onclick="sub3State.date='${d.trade_date}'; document.getElementById('sub3-date').value='${d.trade_date}'; sub3State.page=1; loadSub3Data()" class="hover:bg-gray-800/60 cursor-pointer ${sub3State.date===d.trade_date ? 'bg-indigo-950/50' : ''}">
+          <td class="p-2 font-bold text-indigo-300">${d.trade_date}</td>
+          <td class="p-2">${d.trades}</td>
+          <td class="p-2">${d.wins}W / ${d.losses}L</td>
+          <td class="p-2">🎯 ${d.tp_hits} / 🛑 ${d.sl_hits}</td>
+          <td class="p-2">${fmtHrs(d.avg_tp_hours)} / ${fmtHrs(d.avg_sl_hours)}</td>
+          <td class="p-2 ${d.gross_pnl_inr>=0?'text-green-400':'text-red-400'}">₹${fmt(d.gross_pnl_inr)}</td>
+          <td class="p-2">₹${fmt(d.expenses_inr)}</td>
+          <td class="p-2 ${d.net_pnl_inr>=0?'text-gray-200':'text-red-400'}">${d.net_pnl_inr>=0?'+':''}₹${fmt(d.net_pnl_inr)}</td>
+          <td class="p-2 text-red-400">₹${fmt(d.tax_inr)}</td>
+          <td class="p-2 font-bold ${d.net_post_tax_inr>=0?'text-green-400':'text-red-400'}">${d.net_post_tax_inr>=0?'+':''}₹${fmt(d.net_post_tax_inr)}</td>
+          <td class="p-2"><span class="px-2 py-0.5 bg-indigo-700 text-white rounded">Filter Day</span></td>
+        </tr>`).join("") || `<tr><td colspan="11" class="p-3 text-center text-gray-500">No days match filter</td></tr>`;
+
+      sub3State.page = tr.page || 1;
+      sub3State.totalPages = tr.total_pages || 1;
+      const total = tr.total_count || 0;
+      const startRow = total === 0 ? 0 : (sub3State.page - 1) * sub3State.limit + 1;
+      const endRow = Math.min(total, sub3State.page * sub3State.limit);
+      document.getElementById("sub3-showing-start").innerText = startRow;
+      document.getElementById("sub3-showing-end").innerText = endRow;
+      document.getElementById("sub3-total-count").innerText = total;
+      document.getElementById("btn-sub3-first").disabled = sub3State.page <= 1;
+      document.getElementById("btn-sub3-prev").disabled = sub3State.page <= 1;
+      document.getElementById("btn-sub3-next").disabled = sub3State.page >= sub3State.totalPages;
+      document.getElementById("btn-sub3-last").disabled = sub3State.page >= sub3State.totalPages;
+
+      let pHtml = "";
+      let sP = Math.max(1, sub3State.page - 2);
+      let eP = Math.min(sub3State.totalPages, sP + 4);
+      sP = Math.max(1, eP - 4);
+      for (let i = sP; i <= eP; i++) {
+        pHtml += `<button onclick="goToSub3Page(${i})" class="px-2.5 py-1 rounded border text-3xs font-mono font-bold ${i===sub3State.page ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-gray-800 text-gray-400 border-gray-700 hover:text-white'}">${i}</button>`;
+      }
+      document.getElementById("sub3-page-numbers").innerHTML = pHtml;
+      document.getElementById("tbl-sub3-trades").innerHTML = (tr.trades || []).map((t, idx) => {
+        const posSize = Number(t.position_size_inr || (Number(t.margin_inr||0) * Number(t.leverage||1)));
+        const tax31 = Number(t.est_tax_inr || 0);
+        const pocket = Number(t.net_in_pocket_inr !== undefined ? t.net_in_pocket_inr : (Number(t.net_pnl_inr||0) - tax31));
+        return `
+        <tr class="hover:bg-gray-850 transition">
+          <td class="p-2.5 whitespace-nowrap"><span class="text-white font-bold">#${startRow+idx} (${t.trade_id})</span><span class="text-3xs text-gray-400 block">${t.entry_dt} → ${t.exit_dt} (${fmtHrs(t.duration_hours)})</span></td>
+          <td class="p-2.5 whitespace-nowrap"><span class="font-bold text-white">${t.coin_symbol}</span> <span class="text-gray-400">${t.timeframe}</span><span class="text-2xs block font-bold ${t.side==='LONG'?'text-green-400':'text-red-400'}">${t.side}</span></td>
+          <td class="p-2.5 whitespace-nowrap text-indigo-300">₹${fmt(t.margin_inr)}<span class="text-3xs text-gray-400 block">${t.leverage}x (₹${Math.round(posSize).toLocaleString('en-IN')})</span></td>
+          <td class="p-2.5 whitespace-nowrap">${t.entry_price} → <strong class="text-white">${t.exit_price}</strong></td>
+          <td class="p-2.5 whitespace-nowrap text-gray-400">${t.stop_loss} / ${t.take_profit}</td>
+          <td class="p-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded border text-3xs font-bold ${(t.exit_reason||'').includes('TP')?'bg-green-950 text-green-300 border-green-800':((t.exit_reason||'').includes('SL')?'bg-red-950 text-red-300 border-red-800':'bg-blue-950 text-blue-300 border-blue-800')}">${t.exit_reason}</span></td>
+          <td class="p-2.5 font-bold ${t.gross_pnl_inr>=0?'text-green-400':'text-red-400'}">${t.gross_pnl_inr>=0?'+':''}₹${fmt(t.gross_pnl_inr)}</td>
+          <td class="p-2.5 text-gray-300">₹${fmt(Number(t.fee_inr||0)+Number(t.gst_inr||0)+Number(t.funding_inr||0)+Number(t.slippage_inr||0))}</td>
+          <td class="p-2.5 text-yellow-400">₹${fmt(t.tds_withheld_inr)}</td>
+          <td class="p-2.5 text-red-400">₹${fmt(tax31)}</td>
+          <td class="p-2.5 font-bold ${pocket>=0?'text-green-400':'text-red-400'}">${pocket>=0?'+':''}₹${fmt(pocket)}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="11" class="p-4 text-center text-gray-500">No trades match filter</td></tr>`;
+    }
+
+    function renderSub4Coins() {
+      const coins = (reportData && reportData.coins) || [];
+      const q = (document.getElementById("sub4-coin-search").value || "").trim().toUpperCase();
+      const filtered = q ? coins.filter(c => c.coin_symbol.toUpperCase().includes(q)) : coins;
+      const limit = 15;
+      const totalPages = Math.max(1, Math.ceil(filtered.length / limit));
+      coinBreakPage = Math.max(1, Math.min(totalPages, coinBreakPage));
+      const start = (coinBreakPage - 1) * limit;
+      const paged = filtered.slice(start, start + limit);
+
+      document.getElementById("tbl-coin-drill").innerHTML = paged.map((c, idx) => `
+        <tr onclick="sub3State.coin='${c.coin_symbol}'; document.getElementById('sub3-coin').value='${c.coin_symbol}'; sub3State.page=1; switchReportSubTab('trades')" class="hover:bg-gray-850 cursor-pointer">
+          <td class="p-2.5 text-gray-400">#${start + idx + 1}</td>
+          <td class="p-2.5 font-bold text-indigo-300">${c.coin_symbol}</td>
+          <td class="p-2.5">${c.trades} (${c.wins}W / ${c.losses}L)</td>
+          <td class="p-2.5 font-bold ${c.win_rate_pct>=50?'text-green-400':'text-yellow-400'}">${c.win_rate_pct}%</td>
+          <td class="p-2.5">🎯 ${c.tp_hits} / 🛑 ${c.sl_hits}</td>
+          <td class="p-2.5">${fmtHrs(c.avg_tp_hours)} / ${fmtHrs(c.avg_sl_hours)}</td>
+          <td class="p-2.5">₹${fmt(c.gross_pnl_inr)}</td>
+          <td class="p-2.5">₹${fmt(c.expenses_inr)}</td>
+          <td class="p-2.5 font-bold ${c.net_pnl_inr>=0?'text-green-400':'text-red-400'}">${c.net_pnl_inr>=0?'+':''}₹${fmt(c.net_pnl_inr)}</td>
+        </tr>`).join("") || `<tr><td colspan="9" class="p-4 text-center text-gray-500">No coins match "${q}"</td></tr>`;
+
+      document.getElementById("sub4-coin-info").innerText = `Showing ${filtered.length ? start+1 : 0}–${Math.min(filtered.length, start+limit)} of ${filtered.length} Coins`;
+      document.getElementById("btn-sub4-prev").disabled = coinBreakPage <= 1;
+      document.getElementById("btn-sub4-next").disabled = coinBreakPage >= totalPages;
+      let pHtml = "";
+      for (let i = 1; i <= totalPages; i++) {
+        pHtml += `<button onclick="coinBreakPage=${i}; renderSub4Coins()" class="px-2 py-0.5 rounded border text-3xs font-bold ${i===coinBreakPage ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-gray-800 text-gray-400 border-gray-700'}">${i}</button>`;
+      }
+      document.getElementById("sub4-page-numbers").innerHTML = pHtml;
+    }
+
+    function changeTradePage(delta) {
+      const next = tradePage + delta;
+      if (next >= 1 && next <= tradeTotalPages) {
+        tradePage = next;
+        loadBacktestTrades();
+      }
+    }
+    function resetTradeFilters() {
+      document.getElementById("flt-coin").value = "";
+      document.getElementById("flt-year").value = "";
+      document.getElementById("flt-month").value = "";
+      document.getElementById("flt-date").value = "";
+      document.getElementById("flt-side").value = "";
+      document.getElementById("flt-outcome").value = "";
+      tradePage = 1;
+      loadBacktestTrades();
+    }
+
+    async function loadBacktestTrades() {
+      const qs = new URLSearchParams({
+        run_id: document.getElementById("flt-run").value,
+        coin: document.getElementById("flt-coin").value,
+        year: document.getElementById("flt-year").value,
+        month: document.getElementById("flt-month").value,
+        date: document.getElementById("flt-date").value,
+        side: document.getElementById("flt-side").value,
+        outcome: document.getElementById("flt-outcome").value,
+        page: tradePage,
+        page_size: document.getElementById("flt-page-size").value || 25,
+        tax_mode: getTaxMode(),
+      });
+      const d = await (await fetch(`/api/backtest/trades?${qs}`)).json();
+      tradePage = d.page || 1;
+      tradeTotalPages = d.total_pages || 1;
+      const startIdx = d.total_count ? ((tradePage - 1) * d.page_size + 1) : 0;
+      const endIdx = Math.min(d.total_count || 0, tradePage * d.page_size);
+      document.getElementById("trade-page-info").innerText =
+        `Showing ${startIdx}–${endIdx} of ${d.total_count || 0} trades | Page ${tradePage} / ${tradeTotalPages}`;
+      document.getElementById("btn-tr-prev").disabled = tradePage <= 1;
+      document.getElementById("btn-tr-next").disabled = tradePage >= tradeTotalPages;
+
+      document.getElementById("tbl-bt-trades").innerHTML = (d.trades || []).map(t => {
+        const exp = Number(t.fee_inr||0) + Number(t.gst_inr||0) + Number(t.funding_inr||0) + Number(t.slippage_inr||0);
+        const posSize = Number(t.position_size_inr || (Number(t.margin_inr||0) * Number(t.leverage||1)));
+        const tax31 = Number(t.est_tax_inr || 0);
+        const pocket = Number(t.net_in_pocket_inr !== undefined ? t.net_in_pocket_inr : (Number(t.net_pnl_inr||0) - tax31));
+        return `<tr><td class="font-mono text-gray-300">${t.trade_id}</td><td class="text-xs">${t.entry_dt} → ${t.exit_dt}</td><td>${fmtHrs(t.duration_hours)}</td><td class="font-bold">${t.coin_symbol} <span class="text-gray-400">${t.timeframe}</span></td><td><span class="${t.side==='LONG'?'text-green-400':'text-red-400'} font-bold">${t.side}</span> ${t.leverage}x</td><td>₹${fmt(t.margin_inr)} <span class="text-gray-400 text-xs">(₹${Math.round(posSize).toLocaleString('en-IN')})</span></td><td>${t.entry_price} → ${t.exit_price}</td><td>${t.stop_loss} / ${t.take_profit}</td><td>${t.exit_reason}</td><td>₹${fmt(t.gross_pnl_inr)}</td><td>₹${fmt(exp)}</td><td>₹${fmt(t.tds_withheld_inr)}</td><td class="text-red-400">₹${fmt(tax31)}</td><td class="font-bold ${pocket>=0?'text-green-400':'text-red-400'}">${pocket>=0?'+':''}₹${fmt(pocket)}</td></tr>`;
+      }).join("") || `<tr><td colspan="14" class="text-gray-500 text-center">No matching simulated trades</td></tr>`;
+    }
+
+    async function loadCoins() {
+      const d = await (await fetch("/api/coins")).json();
+      document.getElementById("tbl-coins").innerHTML = (d.coins || []).map(c =>
+        `<tr><td class="font-bold">${c.symbol}</td><td>${c.timeframes_csv}</td><td>$${(Number(c.avg_daily_vol_usdt||0)/1e6).toFixed(2)}M</td><td>${Number(c.btc_correlation||0).toFixed(3)}</td><td>${Number(c.fake_wick_rate_pct||0).toFixed(2)}%</td><td>${c.listing_dt || '-'}</td><td>${Number(c.total_candles).toLocaleString()}</td><td>${c.is_eligible ? '✅' : '❌'}</td><td class="text-gray-400">${c.exclusion_reason || ''}</td></tr>`
+      ).join("");
+    }
+
+    async function loadPaper() {
+      const d = await (await fetch("/api/paper/trades")).json();
+      document.getElementById("tbl-paper-trades").innerHTML = (d.trades || []).map(t =>
+        `<tr><td>${t.exit_dt}</td><td>${t.coin_symbol}</td><td>${t.side}</td><td>${t.entry_price}</td><td>${t.exit_price}</td><td>${t.exit_reason}</td><td>₹${fmt(t.gross_pnl_inr)}</td><td>₹${fmt(t.fee_inr+t.gst_inr)}</td><td class="${t.net_pnl_inr>=0?'text-green-400':'text-red-400'}">₹${fmt(t.net_pnl_inr)}</td></tr>`
+      ).join("") || `<tr><td colspan="9" class="text-gray-500 text-center">No closed paper trades yet</td></tr>`;
+      document.getElementById("tbl-risk-events").innerHTML = (d.risk_events || []).map(e =>
+        `<tr><td>${e.created_at}</td><td>${e.engine_source}</td><td>${e.coin_symbol || '-'}</td><td>${e.event_type}</td><td>${e.message}</td></tr>`
+      ).join("") || `<tr><td colspan="5" class="text-gray-500 text-center">No risk vetoes logged yet</td></tr>`;
+    }
+
+    async function loadAccounting() {
+      const d = await (await fetch("/api/accounting/ledger?mode=BACKTEST")).json();
+      document.getElementById("tbl-tax").innerHTML = (d.fiscal_years || []).map(f =>
+        `<tr><td class="font-bold">${f.fiscal_year}</td><td>${f.trades}</td><td class="${f.gross_pnl>=0?'text-green-400':'text-red-400'}">₹${fmt(f.gross_pnl)}</td><td>₹${fmt(f.fees)}</td><td>₹${fmt(f.gst)}</td><td>₹${fmt(f.funding)}</td><td>₹${fmt(f.slippage)}</td><td>₹${fmt(f.tds_credit)}</td></tr>`
+      ).join("");
+    }
+
+    async function loadDbStatus() {
+      const d = await (await fetch("/api/db/status")).json();
+      document.getElementById("sys-metrics").innerText = `CPU: ${d.system.cpu_pct}% | RAM: ${d.system.ram_pct}% (${d.system.ram_used_gb} GB)`;
+      document.getElementById("tbl-db").innerHTML = (d.tables || []).map(t =>
+        `<tr><td class="font-mono">${t.table_name}</td><td>${Number(t.table_rows || 0).toLocaleString()}</td><td>${t.size_mb}</td></tr>`
+      ).join("");
+      document.getElementById("tbl-jobs").innerHTML = (d.jobs || []).map(j =>
+        `<tr><td class="font-mono">${j.job_id}</td><td>${j.job_type}</td><td>${j.status}</td><td>${j.processed_items}/${j.total_items}</td><td>${j.last_checkpoint || '-'}</td><td>${j.updated_at}</td></tr>`
+      ).join("");
+    }
+
+    async function runPaperCycle() {
+      await fetch("/api/paper/cycle", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ offline: false }) });
+      await refreshAll();
+    }
+    async function togglePaperLoop() {
+      const running = document.getElementById("btn-toggle-loop").innerText.includes("Stop");
+      await fetch("/api/paper/toggle", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ action: running ? "stop" : "start" }) });
+      await refreshAll();
+    }
+    async function startResearch() {
+      const coins = document.getElementById("res-coins").value.split(",").map(s => s.trim()).filter(Boolean);
+      const tfs = document.getElementById("res-tfs").value.split(",").map(s => s.trim()).filter(Boolean);
+      const budget = Number(document.getElementById("res-budget").value);
+      const r = await (await fetch("/api/research/start", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ coins, timeframes: tfs, budget }) })).json();
+      document.getElementById("research-status").innerText = `Started job ${r.job_id} for ${r.budget} configs...`;
+      setTimeout(refreshAll, 3000);
+    }
+    async function runManualBacktest() {
+      await fetch("/api/backtest/run", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ coin: "BTCUSDT", timeframe: "1h" }) });
+      await refreshAll(false);
+    }
+    async function triggerBackup() {
+      const r = await (await fetch("/api/db/backup", { method: "POST" })).json();
+      alert(r.status === "SUCCESS" ? `Backup saved: ${r.backup_file}` : `Error: ${r.message}`);
+    }
+    async function triggerIngest15m() {
+      const r = await (await fetch("/api/db/ingest_15m", { method: "POST" })).json();
+      alert(`Started 15m ingestion job: ${r.job_id}`);
+      refreshAll();
+    }
+
+    refreshAll(false);
+    setInterval(() => refreshAll(true), 15000);
+  </script>
+</body>
+</html>

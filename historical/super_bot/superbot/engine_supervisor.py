@@ -1,0 +1,168 @@
+"""Engine 2 – Independent Trade Supervisor with Absolute Veto Authority."""
+import json
+from datetime import datetime, timezone
+from typing import Dict, Any, List, Tuple
+
+from superbot.settings import RISK_CONFIG, ACCOUNTING_CONFIG
+from superbot.db import get_raw_connection
+from superbot.accounting import compute_trade_costs
+
+
+class IndependentSupervisor:
+    """
+    Independently validates every proposed signal from Engine 1.
+    Never rubber-stamps scanner proposals; enforces risk, correlation,
+    higher-TF regime, wick safety, margin limits, and net expectancy after costs.
+    """
+
+    def _log_risk_event(self, mode: str, severity: str, coin: str, event_type: str, msg: str, details: dict):
+        conn = get_raw_connection()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO risk_events (mode, severity, engine_source, coin_symbol, event_type, message, details_json, created_at)
+                    VALUES (%s, %s, 'SUPERVISOR', %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        mode, severity, coin, event_type, msg, json.dumps(details),
+                        datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                    ),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def validate_trade(
+        self,
+        proposal: Dict[str, Any],
+        open_positions: List[Dict[str, Any]],
+        available_margin_inr: float,
+        daily_realized_pnl_inr: float,
+        total_wallet_inr: float,
+        mode: str = "PAPER",
+    ) -> Tuple[bool, str, Dict[str, Any]]:
+        """Return (approved: bool, reason: str, approved_sizing: dict)."""
+        coin = proposal["coin_symbol"]
+        side = proposal["signal"]
+        if side not in ("LONG", "SHORT"):
+            return False, "No directional signal proposed.", {}
+
+        # 0. Hard Coin Eligibility / Blacklist Gate (Vol + BTC Corr + Clean Wicks)
+        conn = get_raw_connection()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT is_eligible, exclusion_reason FROM coins WHERE symbol=%s", (coin,))
+                c_row = cur.fetchone()
+                if not c_row or not c_row[0]:
+                    reason = c_row[1] if c_row else "Coin not in eligible registry"
+                    msg = f"VETO: {coin} is blacklisted ({reason})."
+                    self._log_risk_event(mode, "WARNING", coin, "VETO_BLACKLISTED_COIN", msg, {"reason": reason})
+                    return False, msg, {}
+        finally:
+            conn.close()
+
+        # 1. Strategy Reliability Check (must have positive OOS expectancy & PF > 1.1)
+        if proposal.get("oos_pf", 0.0) < 1.10 or proposal.get("oos_expectancy", 0.0) <= 0.0:
+            msg = f"VETO: {coin} strategy {proposal['strategy_id']} lacks validated OOS positive edge."
+            self._log_risk_event(mode, "WARNING", coin, "VETO_UNVALIDATED", msg, proposal)
+            return False, msg, {}
+
+        # 2. Daily Loss Limit Check
+        max_daily_loss = total_wallet_inr * RISK_CONFIG.max_daily_loss_pct
+        if daily_realized_pnl_inr <= -max_daily_loss:
+            msg = f"VETO: Daily loss limit reached (₹{daily_realized_pnl_inr:.2f} <= -₹{max_daily_loss:.2f})."
+            self._log_risk_event(mode, "CRITICAL", coin, "VETO_DAILY_LOSS", msg, {"daily_pnl": daily_realized_pnl_inr})
+            return False, msg, {}
+
+        # 3. Duplicate Symbol & Portfolio Exposure / Correlation Check
+        if any(p["coin_symbol"] == coin for p in open_positions):
+            return False, f"VETO: Already holding an active position in {coin}.", {}
+
+        if len(open_positions) >= RISK_CONFIG.max_open_positions:
+            return False, f"VETO: Max concurrent slots ({RISK_CONFIG.max_open_positions}) already occupied.", {}
+
+        same_dir_count = sum(1 for p in open_positions if p["side"] == side)
+        if same_dir_count >= RISK_CONFIG.max_same_direction:
+            msg = f"VETO: Correlated exposure guard — already {same_dir_count} open {side} positions."
+            self._log_risk_event(mode, "INFO", coin, "VETO_CORRELATION", msg, {"same_dir": same_dir_count})
+            return False, msg, {}
+
+        # 4. Wick Risk & Liquidity Trap Check
+        if proposal.get("wick_trap", False) or proposal.get("market_condition") == "LIQUIDITY_TRAP":
+            msg = f"VETO: High wick rejection / liquidity trap risk on {coin}."
+            self._log_risk_event(mode, "INFO", coin, "VETO_WICK_TRAP", msg, {"uw": proposal.get("upper_wick_pct"), "lw": proposal.get("lower_wick_pct")})
+            return False, msg, {}
+
+        # 5. Higher-Timeframe & BTC Macro Regime Conflict Check
+        htf = proposal.get("htf_trend", "NEUTRAL")
+        btc_reg = proposal.get("btc_regime", "NEUTRAL")
+        btc_corr = abs(float(proposal.get("btc_correlation", 0.7)))
+        if side == "LONG" and htf == "BEARISH":
+            msg = f"VETO: Higher-timeframe trend is BEARISH against LONG proposal on {coin}."
+            self._log_risk_event(mode, "INFO", coin, "VETO_HTF_CONFLICT", msg, {"htf": htf})
+            return False, msg, {}
+        if side == "SHORT" and htf == "BULLISH":
+            msg = f"VETO: Higher-timeframe trend is BULLISH against SHORT proposal on {coin}."
+            self._log_risk_event(mode, "INFO", coin, "VETO_HTF_CONFLICT", msg, {"htf": htf})
+            return False, msg, {}
+        if btc_corr >= 0.55 and coin != "BTCUSDT":
+            if side == "LONG" and btc_reg == "BEARISH":
+                msg = f"VETO: High BTC correlation ({btc_corr:.2f}) while BTC regime is BEARISH."
+                self._log_risk_event(mode, "INFO", coin, "VETO_BTC_REGIME", msg, {"btc_regime": btc_reg})
+                return False, msg, {}
+            if side == "SHORT" and btc_reg == "BULLISH":
+                msg = f"VETO: High BTC correlation ({btc_corr:.2f}) while BTC regime is BULLISH."
+                self._log_risk_event(mode, "INFO", coin, "VETO_BTC_REGIME", msg, {"btc_regime": btc_reg})
+                return False, msg, {}
+
+        # 6. Stop-Loss, Risk-to-Reward & Post-Cost Net Expectancy Check
+        entry_px = float(proposal["price"])
+        sl_px = float(proposal["stop_loss"])
+        tp_px = float(proposal["take_profit"])
+        sl_dist_pct = abs(entry_px - sl_px) / max(1e-12, entry_px)
+        tp_dist_pct = abs(tp_px - entry_px) / max(1e-12, entry_px)
+        rr = tp_dist_pct / max(1e-12, sl_dist_pct)
+
+        if sl_dist_pct < 0.005 or sl_dist_pct > 0.06:
+            return False, f"VETO: Stop-loss distance ({sl_dist_pct*100:.2f}%) outside safe [0.5%, 6.0%] band.", {}
+        if rr < RISK_CONFIG.min_risk_reward:
+            return False, f"VETO: R:R {rr:.2f} below minimum {RISK_CONFIG.min_risk_reward:.2f}.", {}
+
+        # 7. Strategy 9 Margin & Leverage Sizing (₹10k base -> ₹25k profit-scaled cap @ 12x, 3 slots)
+        lev = min(RISK_CONFIG.default_leverage, RISK_CONFIG.max_leverage_cap)
+        deployed_margin = sum(float(p["margin_inr"]) for p in open_positions)
+        max_exposure = total_wallet_inr * RISK_CONFIG.max_portfolio_exposure_pct
+        target_margin = min(
+            RISK_CONFIG.max_margin_cap_inr,
+            max(RISK_CONFIG.base_margin_inr, round((total_wallet_inr / max(1, RISK_CONFIG.max_open_positions)) / 500.0) * 500.0),
+        )
+        margin_inr = round(min(target_margin, max(0.0, max_exposure - deployed_margin), available_margin_inr), 2)
+
+        if margin_inr < 5000.0:
+            return False, f"VETO: Available Strategy-9 margin (₹{margin_inr:.2f}) below ₹5,000 minimum.", {}
+
+        # Check expected net profit at TP after fees, GST & slippage
+        tp_costs = compute_trade_costs(
+            side=side, entry_price=entry_px, exit_price=tp_px,
+            margin_inr=margin_inr, leverage=lev, holding_hours=4.0, cfg=ACCOUNTING_CONFIG,
+        )
+        sl_costs = compute_trade_costs(
+            side=side, entry_price=entry_px, exit_price=sl_px,
+            margin_inr=margin_inr, leverage=lev, holding_hours=4.0, cfg=ACCOUNTING_CONFIG,
+        )
+        net_tp = tp_costs["cash_pnl_before_tax_inr"]
+        net_sl = abs(sl_costs["cash_pnl_before_tax_inr"])
+        if net_tp <= 0 or (net_tp / max(1.0, net_sl)) < 1.25:
+            msg = f"VETO: Fee-adjusted R:R too weak (Net TP ₹{net_tp:.2f} vs Net SL ₹{net_sl:.2f})."
+            self._log_risk_event(mode, "INFO", coin, "VETO_NET_EXPECTANCY", msg, {"net_tp": net_tp, "net_sl": net_sl})
+            return False, msg, {}
+
+        sizing = {
+            "margin_inr": margin_inr,
+            "leverage": lev,
+            "qty": round((margin_inr * lev) / entry_px, 6),
+            "expected_net_tp_inr": net_tp,
+            "expected_net_sl_inr": -net_sl,
+        }
+        return True, f"APPROVED: {coin} {side} (Margin ₹{margin_inr:.0f} @ {lev}x, Fee-Adj R:R {net_tp/net_sl:.2f})", sizing
