@@ -1,0 +1,194 @@
+{
+  "PROM": {
+    "coin": "PROM",
+    "quarantined_at": "2026-11-17 16:38:30",
+    "quarantine_until": "2026-11-24 16:38:30",
+    "until_timestamp": 1795518510.1274316,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "ASTER": {
+    "coin": "ASTER",
+    "quarantined_at": "2026-11-17 16:38:30",
+    "quarantine_until": "2026-11-24 16:38:30",
+    "until_timestamp": 1795518510.1282353,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "ZEC": {
+    "coin": "ZEC",
+    "quarantined_at": "2026-11-17 16:38:30",
+    "quarantine_until": "2026-11-24 16:38:30",
+    "until_timestamp": 1795518510.1285205,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "QNT": {
+    "coin": "QNT",
+    "quarantined_at": "2026-11-17 16:38:30",
+    "quarantine_until": "2026-11-24 16:38:30",
+    "until_timestamp": 1795518510.129017,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "PIEVERSE": {
+    "coin": "PIEVERSE",
+    "quarantined_at": "2026-11-17 16:38:30",
+    "quarantine_until": "2026-11-24 16:38:30",
+    "until_timestamp": 1795518510.1296978,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "VVV": {
+    "coin": "VVV",
+    "quarantined_at": "2026-11-17 16:38:30",
+    "quarantine_until": "2026-11-24 16:38:30",
+    "until_timestamp": 1795518510.1301248,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "GMX": {
+    "coin": "GMX",
+    "quarantined_at": "2026-11-17 16:38:30",
+    "quarantine_until": "2026-11-24 16:38:30",
+    "until_timestamp": 1795518510.1304588,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "ULTIMA": {
+    "coin": "ULTIMA",
+    "quarantined_at": "2026-11-17 16:38:30",
+    "quarantine_until": "2026-11-24 16:38:30",
+    "until_timestamp": 1795518510.1307662,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "FIL": {
+    "coin": "FIL",
+    "quarantined_at": "2026-11-17 16:38:30",
+    "quarantine_until": "2026-11-24 16:38:30",
+    "until_timestamp": 1795518510.1311939,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "GIGGLE": {
+    "coin": "GIGGLE",
+    "quarantined_at": "2026-11-17 16:38:30",
+    "quarantine_until": "2026-11-24 16:38:30",
+    "until_timestamp": 1795518510.131621,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "MEME": {
+    "coin": "MEME",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.9260962,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "BIGTIME": {
+    "coin": "BIGTIME",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.9265327,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "LOOM": {
+    "coin": "LOOM",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.926844,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "FRONT": {
+    "coin": "FRONT",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.9273531,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "BLZ": {
+    "coin": "BLZ",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.9278953,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "ZEN": {
+    "coin": "ZEN",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.9285405,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "LEVER": {
+    "coin": "LEVER",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.9289107,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "DASH": {
+    "coin": "DASH",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.9293604,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "XVG": {
+    "coin": "XVG",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.9297397,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "STRAX": {
+    "coin": "STRAX",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.9301198,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "ICX": {
+    "coin": "ICX",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.930482,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "TRB": {
+    "coin": "TRB",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.930847,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "STPT": {
+    "coin": "STPT",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.931222,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  },
+  "GAS": {
+    "coin": "GAS",
+    "quarantined_at": "2026-11-18 22:30:46",
+    "quarantine_until": "2026-11-25 22:30:46",
+    "until_timestamp": 1795626046.931605,
+    "duration_hours": 168.0,
+    "reason": "Low liquidity / erratic spread spikes / chronic stop-out history"
+  }
+}

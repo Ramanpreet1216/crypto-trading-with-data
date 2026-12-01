@@ -1,0 +1,178 @@
+[
+  {
+    "timestamp": "2026-11-27 23:16:05",
+    "time": "23:16:05",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-20 18:05:23",
+    "time": "18:05:23",
+    "category": "TRADE_GATE_APPROVED",
+    "severity": "INFO",
+    "title": "Approved ETH (SHORT)",
+    "details": "CLEARANCE GRANTED: ETH (SHORT) meets institutional liquidity, market regime alignment, and Ultra-Sniper 96% confidence."
+  },
+  {
+    "timestamp": "2026-11-20 18:05:13",
+    "time": "18:05:13",
+    "category": "TRADE_GATE_BLOCKED",
+    "severity": "WARNING",
+    "title": "Rejected XRP (SHORT)",
+    "details": "BLOCKED by Sentinel: XRP frequently decouples from BTC trend (news/catalyst-driven). Short entries restricted to prevent rogue stop-outs."
+  },
+  {
+    "timestamp": "2026-11-20 16:56:53",
+    "time": "16:56:53",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-19 18:47:24",
+    "time": "18:47:24",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-19 17:48:47",
+    "time": "17:48:47",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-19 17:19:22",
+    "time": "17:19:22",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-19 17:05:16",
+    "time": "17:05:16",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-18 23:55:16",
+    "time": "23:55:16",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-18 22:30:46",
+    "time": "22:30:46",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-18 19:18:34",
+    "time": "19:18:34",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-18 18:28:22",
+    "time": "18:28:22",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-17 20:45:13",
+    "time": "20:45:13",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-17 20:40:53",
+    "time": "20:40:53",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-17 20:40:21",
+    "time": "20:40:21",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-17 20:28:55",
+    "time": "20:28:55",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-17 19:32:32",
+    "time": "19:32:32",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-17 19:32:21",
+    "time": "19:32:21",
+    "category": "TRADE_GATE_APPROVED",
+    "severity": "INFO",
+    "title": "Approved BTC (SHORT)",
+    "details": "CLEARANCE GRANTED: BTC (SHORT) meets institutional liquidity, market regime alignment, and Ultra-Sniper 94% confidence."
+  },
+  {
+    "timestamp": "2026-11-17 19:32:21",
+    "time": "19:32:21",
+    "category": "TRADE_GATE_BLOCKED",
+    "severity": "WARNING",
+    "title": "Rejected ASTER (SHORT)",
+    "details": "BLOCKED by Sentinel: ASTER is currently quarantined (Low liquidity / erratic spread spikes / chronic stop-out history)."
+  },
+  {
+    "timestamp": "2026-11-17 16:48:07",
+    "time": "16:48:07",
+    "category": "SYSTEM",
+    "severity": "INFO",
+    "title": "AI Sentinel Activated",
+    "details": "24/7 Continuous surveillance loop started."
+  },
+  {
+    "timestamp": "2026-11-17 16:38:30",
+    "time": "16:38:30",
+    "category": "TRADE_GATE_APPROVED",
+    "severity": "INFO",
+    "title": "Approved BTC (SHORT)",
+    "details": "CLEARANCE GRANTED: BTC (SHORT) meets institutional liquidity, market regime alignment, and Ultra-Sniper 94% confidence."
+  },
+  {
+    "timestamp": "2026-11-17 16:38:30",
+    "time": "16:38:30",
+    "category": "TRADE_GATE_BLOCKED",
+    "severity": "WARNING",
+    "title": "Rejected ASTER (SHORT)",
+    "details": "BLOCKED by Sentinel: ASTER is currently quarantined (Low liquidity / erratic spread spikes / chronic stop-out history)."
+  }
+]

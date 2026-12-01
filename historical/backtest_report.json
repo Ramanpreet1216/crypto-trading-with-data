@@ -1,0 +1,2635 @@
+{
+  "parameters": {
+    "leverage": 3.0,
+    "stop_loss_pct": 2.5,
+    "take_profit_pct": 5.0,
+    "risk_reward_ratio": 2.0,
+    "margin_per_trade": 2500.0,
+    "max_slots": 2
+  },
+  "summary": {
+    "starting_wallet_inr": 30000.0,
+    "ending_wallet_inr": 7968.14,
+    "net_pnl_inr": -22031.86,
+    "net_roi_pct": -73.44,
+    "total_trades": 530,
+    "wins": 168,
+    "losses": 362,
+    "win_rate_pct": 31.7,
+    "profit_factor": 0.93,
+    "max_drawdown_inr": 24157.84,
+    "max_drawdown_pct": 79.57,
+    "total_fees_inr": 3975.0,
+    "total_tds_inr": 13181.86,
+    "avg_win_inr": 338.79,
+    "avg_loss_inr": -218.09,
+    "avg_hold_hours": 29.8
+  },
+  "regimes": {
+    "BULLISH": {
+      "trades": 216,
+      "wins": 59,
+      "losses": 157,
+      "win_rate": 27.3,
+      "net_pnl": -14251.52
+    },
+    "BEARISH": {
+      "trades": 299,
+      "wins": 106,
+      "losses": 193,
+      "win_rate": 35.5,
+      "net_pnl": -6179.63
+    },
+    "NEUTRAL": {
+      "trades": 15,
+      "wins": 3,
+      "losses": 12,
+      "win_rate": 20.0,
+      "net_pnl": -1600.71
+    }
+  },
+  "coin_performance": {
+    "LTCUSDT": {
+      "trades": 47,
+      "wins": 15,
+      "net_pnl": -1897.0300000000002
+    },
+    "ADAUSDT": {
+      "trades": 25,
+      "wins": 9,
+      "net_pnl": -440.33
+    },
+    "XRPUSDT": {
+      "trades": 43,
+      "wins": 9,
+      "net_pnl": -4365.950000000003
+    },
+    "DOTUSDT": {
+      "trades": 46,
+      "wins": 14,
+      "net_pnl": -2235.8200000000006
+    },
+    "BNBUSDT": {
+      "trades": 47,
+      "wins": 13,
+      "net_pnl": -3010.7900000000004
+    },
+    "INJUSDT": {
+      "trades": 41,
+      "wins": 12,
+      "net_pnl": -2259.130000000002
+    },
+    "AVAXUSDT": {
+      "trades": 29,
+      "wins": 11,
+      "net_pnl": -198.93
+    },
+    "ETHUSDT": {
+      "trades": 47,
+      "wins": 14,
+      "net_pnl": -2453.910000000001
+    },
+    "DOGEUSDT": {
+      "trades": 31,
+      "wins": 11,
+      "net_pnl": -635.1099999999997
+    },
+    "APTUSDT": {
+      "trades": 48,
+      "wins": 18,
+      "net_pnl": -444.4799999999999
+    },
+    "SUIUSDT": {
+      "trades": 25,
+      "wins": 12,
+      "net_pnl": 1230.3100000000006
+    },
+    "LINKUSDT": {
+      "trades": 27,
+      "wins": 10,
+      "net_pnl": -319.63
+    },
+    "NEARUSDT": {
+      "trades": 46,
+      "wins": 8,
+      "net_pnl": -5577.100000000001
+    },
+    "SOLUSDT": {
+      "trades": 28,
+      "wins": 12,
+      "net_pnl": 576.0400000000002
+    }
+  },
+  "sample_trades": [
+    {
+      "symbol": "LTCUSDT",
+      "direction": "LONG",
+      "entry_time": "2025-11-17 10:00:00+00:00",
+      "exit_time": "2025-11-17 13:00:00+00:00",
+      "entry_price": 96.578265,
+      "exit_price": 94.163808375,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": -187.5,
+      "fee": 7.5,
+      "tds": 23.09,
+      "net_pnl": -218.09,
+      "net_roi_pct": -8.72,
+      "reason": "Stop-Loss Protection",
+      "is_win": false,
+      "duration_hours": 3.0,
+      "btc_regime_at_entry": "BULLISH",
+      "btc_regime_at_exit": "BEARISH"
+    },
+    {
+      "symbol": "ADAUSDT",
+      "direction": "SHORT",
+      "entry_time": "2025-11-17 16:00:00+00:00",
+      "exit_time": "2025-11-17 19:00:00+00:00",
+      "entry_price": 0.48285845,
+      "exit_price": 0.4587155275,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": 375.0,
+      "fee": 7.5,
+      "tds": 28.71,
+      "net_pnl": 338.79,
+      "net_roi_pct": 13.55,
+      "reason": "Target Hit (1:2 R:R)",
+      "is_win": true,
+      "duration_hours": 3.0,
+      "btc_regime_at_entry": "BEARISH",
+      "btc_regime_at_exit": "BEARISH"
+    },
+    {
+      "symbol": "XRPUSDT",
+      "direction": "SHORT",
+      "entry_time": "2025-11-18 03:00:00+00:00",
+      "exit_time": "2025-11-18 15:00:00+00:00",
+      "entry_price": 2.16301795,
+      "exit_price": 2.21709339875,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": -187.5,
+      "fee": 7.5,
+      "tds": 23.09,
+      "net_pnl": -218.09,
+      "net_roi_pct": -8.72,
+      "reason": "Stop-Loss Protection",
+      "is_win": false,
+      "duration_hours": 12.0,
+      "btc_regime_at_entry": "BEARISH",
+      "btc_regime_at_exit": "BULLISH"
+    },
+    {
+      "symbol": "DOTUSDT",
+      "direction": "LONG",
+      "entry_time": "2025-11-18 17:00:00+00:00",
+      "exit_time": "2025-11-19 04:00:00+00:00",
+      "entry_price": 2.7703845,
+      "exit_price": 2.7011248875,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": -187.5,
+      "fee": 7.5,
+      "tds": 23.09,
+      "net_pnl": -218.09,
+      "net_roi_pct": -8.72,
+      "reason": "Stop-Loss Protection",
+      "is_win": false,
+      "duration_hours": 11.0,
+      "btc_regime_at_entry": "BULLISH",
+      "btc_regime_at_exit": "BEARISH"
+    },
+    {
+      "symbol": "BNBUSDT",
+      "direction": "SHORT",
+      "entry_time": "2025-11-17 16:00:00+00:00",
+      "exit_time": "2025-11-19 18:00:00+00:00",
+      "entry_price": 920.7294050000002,
+      "exit_price": 874.6929347500001,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": 375.0,
+      "fee": 7.5,
+      "tds": 28.71,
+      "net_pnl": 338.79,
+      "net_roi_pct": 13.55,
+      "reason": "Target Hit (1:2 R:R)",
+      "is_win": true,
+      "duration_hours": 50.0,
+      "btc_regime_at_entry": "BEARISH",
+      "btc_regime_at_exit": "BEARISH"
+    },
+    {
+      "symbol": "LTCUSDT",
+      "direction": "SHORT",
+      "entry_time": "2025-11-19 04:00:00+00:00",
+      "exit_time": "2025-11-19 18:00:00+00:00",
+      "entry_price": 93.81307000000001,
+      "exit_price": 89.1224165,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": 375.0,
+      "fee": 7.5,
+      "tds": 28.71,
+      "net_pnl": 338.79,
+      "net_roi_pct": 13.55,
+      "reason": "Target Hit (1:2 R:R)",
+      "is_win": true,
+      "duration_hours": 14.0,
+      "btc_regime_at_entry": "BEARISH",
+      "btc_regime_at_exit": "BEARISH"
+    },
+    {
+      "symbol": "INJUSDT",
+      "direction": "SHORT",
+      "entry_time": "2025-11-19 20:00:00+00:00",
+      "exit_time": "2025-11-19 21:00:00+00:00",
+      "entry_price": 6.3398285,
+      "exit_price": 6.4983242125,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": -187.5,
+      "fee": 7.5,
+      "tds": 23.09,
+      "net_pnl": -218.09,
+      "net_roi_pct": -8.72,
+      "reason": "Stop-Loss Protection",
+      "is_win": false,
+      "duration_hours": 1.0,
+      "btc_regime_at_entry": "BEARISH",
+      "btc_regime_at_exit": "BEARISH"
+    },
+    {
+      "symbol": "AVAXUSDT",
+      "direction": "SHORT",
+      "entry_time": "2025-11-19 20:00:00+00:00",
+      "exit_time": "2025-11-20 02:00:00+00:00",
+      "entry_price": 14.029981500000002,
+      "exit_price": 14.3807310375,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": -187.5,
+      "fee": 7.5,
+      "tds": 23.09,
+      "net_pnl": -218.09,
+      "net_roi_pct": -8.72,
+      "reason": "Stop-Loss Protection",
+      "is_win": false,
+      "duration_hours": 6.0,
+      "btc_regime_at_entry": "BEARISH",
+      "btc_regime_at_exit": "BULLISH"
+    },
+    {
+      "symbol": "DOTUSDT",
+      "direction": "SHORT",
+      "entry_time": "2025-11-19 22:00:00+00:00",
+      "exit_time": "2025-11-20 04:00:00+00:00",
+      "entry_price": 2.660669,
+      "exit_price": 2.7271857249999996,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": -187.5,
+      "fee": 7.5,
+      "tds": 23.09,
+      "net_pnl": -218.09,
+      "net_roi_pct": -8.72,
+      "reason": "Stop-Loss Protection",
+      "is_win": false,
+      "duration_hours": 6.0,
+      "btc_regime_at_entry": "BEARISH",
+      "btc_regime_at_exit": "BULLISH"
+    },
+    {
+      "symbol": "LTCUSDT",
+      "direction": "LONG",
+      "entry_time": "2025-11-20 04:00:00+00:00",
+      "exit_time": "2025-11-20 14:00:00+00:00",
+      "entry_price": 93.68682,
+      "exit_price": 91.34464949999999,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": -187.5,
+      "fee": 7.5,
+      "tds": 23.09,
+      "net_pnl": -218.09,
+      "net_roi_pct": -8.72,
+      "reason": "Stop-Loss Protection",
+      "is_win": false,
+      "duration_hours": 10.0,
+      "btc_regime_at_entry": "BULLISH",
+      "btc_regime_at_exit": "BEARISH"
+    },
+    {
+      "symbol": "ADAUSDT",
+      "direction": "LONG",
+      "entry_time": "2025-11-20 03:00:00+00:00",
+      "exit_time": "2025-11-20 15:00:00+00:00",
+      "entry_price": 0.46673325,
+      "exit_price": 0.45506491875,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": -187.5,
+      "fee": 7.5,
+      "tds": 23.09,
+      "net_pnl": -218.09,
+      "net_roi_pct": -8.72,
+      "reason": "Stop-Loss Protection",
+      "is_win": false,
+      "duration_hours": 12.0,
+      "btc_regime_at_entry": "BULLISH",
+      "btc_regime_at_exit": "BEARISH"
+    },
+    {
+      "symbol": "BNBUSDT",
+      "direction": "SHORT",
+      "entry_time": "2025-11-20 14:00:00+00:00",
+      "exit_time": "2025-11-21 06:00:00+00:00",
+      "entry_price": 898.45055,
+      "exit_price": 853.5280225,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": 375.0,
+      "fee": 7.5,
+      "tds": 28.71,
+      "net_pnl": 338.79,
+      "net_roi_pct": 13.55,
+      "reason": "Target Hit (1:2 R:R)",
+      "is_win": true,
+      "duration_hours": 16.0,
+      "btc_regime_at_entry": "BEARISH",
+      "btc_regime_at_exit": "BEARISH"
+    },
+    {
+      "symbol": "LTCUSDT",
+      "direction": "SHORT",
+      "entry_time": "2025-11-21 06:00:00+00:00",
+      "exit_time": "2025-11-21 07:00:00+00:00",
+      "entry_price": 86.85655000000001,
+      "exit_price": 82.51372250000001,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": 375.0,
+      "fee": 7.5,
+      "tds": 28.71,
+      "net_pnl": 338.79,
+      "net_roi_pct": 13.55,
+      "reason": "Target Hit (1:2 R:R)",
+      "is_win": true,
+      "duration_hours": 1.0,
+      "btc_regime_at_entry": "BEARISH",
+      "btc_regime_at_exit": "BEARISH"
+    },
+    {
+      "symbol": "AVAXUSDT",
+      "direction": "SHORT",
+      "entry_time": "2025-11-21 06:00:00+00:00",
+      "exit_time": "2025-11-21 07:00:00+00:00",
+      "entry_price": 13.673160000000001,
+      "exit_price": 12.989502,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": 375.0,
+      "fee": 7.5,
+      "tds": 28.71,
+      "net_pnl": 338.79,
+      "net_roi_pct": 13.55,
+      "reason": "Target Hit (1:2 R:R)",
+      "is_win": true,
+      "duration_hours": 1.0,
+      "btc_regime_at_entry": "BEARISH",
+      "btc_regime_at_exit": "BEARISH"
+    },
+    {
+      "symbol": "ETHUSDT",
+      "direction": "SHORT",
+      "entry_time": "2025-11-21 16:00:00+00:00",
+      "exit_time": "2025-11-23 02:00:00+00:00",
+      "entry_price": 2759.9393400000004,
+      "exit_price": 2828.9378235,
+      "leverage": 3.0,
+      "margin": 2500.0,
+      "gross_pnl": -187.5,
+      "fee": 7.5,
+      "tds": 23.09,
+      "net_pnl": -218.09,
+      "net_roi_pct": -8.72,
+      "reason": "Stop-Loss Protection",
+      "is_win": false,
+      "duration_hours": 34.0,
+      "btc_regime_at_entry": "BEARISH",
+      "btc_regime_at_exit": "BULLISH"
+    }
+  ],
+  "equity_curve": [
+    {
+      "timestamp": 1763323200000,
+      "datetime": "2025-11-16 20:00:00+00:00",
+      "equity": 30000.0,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1763409600000,
+      "datetime": "2025-11-17 20:00:00+00:00",
+      "equity": 30120.7,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1763496000000,
+      "datetime": "2025-11-18 20:00:00+00:00",
+      "equity": 29902.61,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1763582400000,
+      "datetime": "2025-11-19 20:00:00+00:00",
+      "equity": 30362.1,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1763668800000,
+      "datetime": "2025-11-20 20:00:00+00:00",
+      "equity": 29271.66,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1763755200000,
+      "datetime": "2025-11-21 20:00:00+00:00",
+      "equity": 30288.02,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1763841600000,
+      "datetime": "2025-11-22 20:00:00+00:00",
+      "equity": 30288.02,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1763928000000,
+      "datetime": "2025-11-23 20:00:00+00:00",
+      "equity": 29633.76,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1764014400000,
+      "datetime": "2025-11-24 20:00:00+00:00",
+      "equity": 30093.25,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1764100800000,
+      "datetime": "2025-11-25 20:00:00+00:00",
+      "equity": 29657.07,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1764187200000,
+      "datetime": "2025-11-26 20:00:00+00:00",
+      "equity": 29341.6,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1764273600000,
+      "datetime": "2025-11-27 20:00:00+00:00",
+      "equity": 29341.6,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1764360000000,
+      "datetime": "2025-11-28 20:00:00+00:00",
+      "equity": 29244.21,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1764446400000,
+      "datetime": "2025-11-29 20:00:00+00:00",
+      "equity": 29244.21,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1764532800000,
+      "datetime": "2025-11-30 20:00:00+00:00",
+      "equity": 29244.21,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1764619200000,
+      "datetime": "2025-12-01 20:00:00+00:00",
+      "equity": 29921.79,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1764705600000,
+      "datetime": "2025-12-02 20:00:00+00:00",
+      "equity": 29606.31,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1764792000000,
+      "datetime": "2025-12-03 20:00:00+00:00",
+      "equity": 29388.22,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1764878400000,
+      "datetime": "2025-12-04 20:00:00+00:00",
+      "equity": 29508.92,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1764964800000,
+      "datetime": "2025-12-05 20:00:00+00:00",
+      "equity": 29629.62,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1765051200000,
+      "datetime": "2025-12-06 20:00:00+00:00",
+      "equity": 29411.54,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1765137600000,
+      "datetime": "2025-12-07 20:00:00+00:00",
+      "equity": 29193.45,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1765224000000,
+      "datetime": "2025-12-08 20:00:00+00:00",
+      "equity": 28975.36,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1765310400000,
+      "datetime": "2025-12-09 20:00:00+00:00",
+      "equity": 29096.06,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1765396800000,
+      "datetime": "2025-12-10 20:00:00+00:00",
+      "equity": 28877.97,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1765483200000,
+      "datetime": "2025-12-11 20:00:00+00:00",
+      "equity": 28562.5,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1765569600000,
+      "datetime": "2025-12-12 20:00:00+00:00",
+      "equity": 28126.32,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1765656000000,
+      "datetime": "2025-12-13 20:00:00+00:00",
+      "equity": 28126.32,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1765742400000,
+      "datetime": "2025-12-14 20:00:00+00:00",
+      "equity": 28126.32,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1765828800000,
+      "datetime": "2025-12-15 20:00:00+00:00",
+      "equity": 28465.11,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1765915200000,
+      "datetime": "2025-12-16 20:00:00+00:00",
+      "equity": 28028.94,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1766001600000,
+      "datetime": "2025-12-17 20:00:00+00:00",
+      "equity": 28149.64,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1766088000000,
+      "datetime": "2025-12-18 20:00:00+00:00",
+      "equity": 27713.46,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1766174400000,
+      "datetime": "2025-12-19 20:00:00+00:00",
+      "equity": 27277.29,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1766260800000,
+      "datetime": "2025-12-20 20:00:00+00:00",
+      "equity": 27277.29,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1766347200000,
+      "datetime": "2025-12-21 20:00:00+00:00",
+      "equity": 27059.2,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1766433600000,
+      "datetime": "2025-12-22 20:00:00+00:00",
+      "equity": 26841.11,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1766520000000,
+      "datetime": "2025-12-23 20:00:00+00:00",
+      "equity": 25968.76,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1766606400000,
+      "datetime": "2025-12-24 20:00:00+00:00",
+      "equity": 25968.76,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1766692800000,
+      "datetime": "2025-12-25 20:00:00+00:00",
+      "equity": 25968.76,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1766779200000,
+      "datetime": "2025-12-26 20:00:00+00:00",
+      "equity": 25968.76,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1766865600000,
+      "datetime": "2025-12-27 20:00:00+00:00",
+      "equity": 25750.67,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1766952000000,
+      "datetime": "2025-12-28 20:00:00+00:00",
+      "equity": 25750.67,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1767038400000,
+      "datetime": "2025-12-29 20:00:00+00:00",
+      "equity": 24878.32,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1767124800000,
+      "datetime": "2025-12-30 20:00:00+00:00",
+      "equity": 24878.32,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1767211200000,
+      "datetime": "2025-12-31 20:00:00+00:00",
+      "equity": 24878.32,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1767297600000,
+      "datetime": "2026-01-01 20:00:00+00:00",
+      "equity": 24878.32,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1767384000000,
+      "datetime": "2026-01-02 20:00:00+00:00",
+      "equity": 24224.06,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1767470400000,
+      "datetime": "2026-01-03 20:00:00+00:00",
+      "equity": 24224.06,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1767556800000,
+      "datetime": "2026-01-04 20:00:00+00:00",
+      "equity": 24562.85,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1767643200000,
+      "datetime": "2026-01-05 20:00:00+00:00",
+      "equity": 25022.34,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1767729600000,
+      "datetime": "2026-01-06 20:00:00+00:00",
+      "equity": 25143.04,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1767816000000,
+      "datetime": "2026-01-07 20:00:00+00:00",
+      "equity": 24706.86,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1767902400000,
+      "datetime": "2026-01-08 20:00:00+00:00",
+      "equity": 24488.77,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1767988800000,
+      "datetime": "2026-01-09 20:00:00+00:00",
+      "equity": 24488.77,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1768075200000,
+      "datetime": "2026-01-10 20:00:00+00:00",
+      "equity": 24488.77,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1768161600000,
+      "datetime": "2026-01-11 20:00:00+00:00",
+      "equity": 24488.77,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1768248000000,
+      "datetime": "2026-01-12 20:00:00+00:00",
+      "equity": 24827.56,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1768334400000,
+      "datetime": "2026-01-13 20:00:00+00:00",
+      "equity": 24609.47,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1768420800000,
+      "datetime": "2026-01-14 20:00:00+00:00",
+      "equity": 24948.26,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1768507200000,
+      "datetime": "2026-01-15 20:00:00+00:00",
+      "equity": 24512.09,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1768593600000,
+      "datetime": "2026-01-16 20:00:00+00:00",
+      "equity": 24512.09,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1768680000000,
+      "datetime": "2026-01-17 20:00:00+00:00",
+      "equity": 24294.0,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1768766400000,
+      "datetime": "2026-01-18 20:00:00+00:00",
+      "equity": 24294.0,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1768852800000,
+      "datetime": "2026-01-19 20:00:00+00:00",
+      "equity": 24075.91,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1768939200000,
+      "datetime": "2026-01-20 20:00:00+00:00",
+      "equity": 24196.61,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1769025600000,
+      "datetime": "2026-01-21 20:00:00+00:00",
+      "equity": 24219.92,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1769112000000,
+      "datetime": "2026-01-22 20:00:00+00:00",
+      "equity": 23783.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1769198400000,
+      "datetime": "2026-01-23 20:00:00+00:00",
+      "equity": 23783.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1769284800000,
+      "datetime": "2026-01-24 20:00:00+00:00",
+      "equity": 23783.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1769371200000,
+      "datetime": "2026-01-25 20:00:00+00:00",
+      "equity": 24122.54,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1769457600000,
+      "datetime": "2026-01-26 20:00:00+00:00",
+      "equity": 23904.45,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1769544000000,
+      "datetime": "2026-01-27 20:00:00+00:00",
+      "equity": 23468.27,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1769630400000,
+      "datetime": "2026-01-28 20:00:00+00:00",
+      "equity": 23032.1,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1769716800000,
+      "datetime": "2026-01-29 20:00:00+00:00",
+      "equity": 23273.5,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1769803200000,
+      "datetime": "2026-01-30 20:00:00+00:00",
+      "equity": 23273.5,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1769889600000,
+      "datetime": "2026-01-31 20:00:00+00:00",
+      "equity": 24289.86,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1769976000000,
+      "datetime": "2026-02-01 20:00:00+00:00",
+      "equity": 24289.86,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1770062400000,
+      "datetime": "2026-02-02 20:00:00+00:00",
+      "equity": 24870.05,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1770148800000,
+      "datetime": "2026-02-03 20:00:00+00:00",
+      "equity": 23779.61,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1770235200000,
+      "datetime": "2026-02-04 20:00:00+00:00",
+      "equity": 24457.19,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1770321600000,
+      "datetime": "2026-02-05 20:00:00+00:00",
+      "equity": 25473.55,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1770408000000,
+      "datetime": "2026-02-06 20:00:00+00:00",
+      "equity": 24601.2,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1770494400000,
+      "datetime": "2026-02-07 20:00:00+00:00",
+      "equity": 23728.85,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1770580800000,
+      "datetime": "2026-02-08 20:00:00+00:00",
+      "equity": 23510.76,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1770667200000,
+      "datetime": "2026-02-09 20:00:00+00:00",
+      "equity": 22638.41,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1770753600000,
+      "datetime": "2026-02-10 20:00:00+00:00",
+      "equity": 22420.32,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1770840000000,
+      "datetime": "2026-02-11 20:00:00+00:00",
+      "equity": 23218.6,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1770926400000,
+      "datetime": "2026-02-12 20:00:00+00:00",
+      "equity": 23121.21,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1771012800000,
+      "datetime": "2026-02-13 20:00:00+00:00",
+      "equity": 22466.95,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1771099200000,
+      "datetime": "2026-02-14 20:00:00+00:00",
+      "equity": 23144.52,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1771185600000,
+      "datetime": "2026-02-15 20:00:00+00:00",
+      "equity": 22708.35,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1771272000000,
+      "datetime": "2026-02-16 20:00:00+00:00",
+      "equity": 22610.96,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1771358400000,
+      "datetime": "2026-02-17 20:00:00+00:00",
+      "equity": 22610.96,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1771444800000,
+      "datetime": "2026-02-18 20:00:00+00:00",
+      "equity": 22610.96,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1771531200000,
+      "datetime": "2026-02-19 20:00:00+00:00",
+      "equity": 23288.54,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1771617600000,
+      "datetime": "2026-02-20 20:00:00+00:00",
+      "equity": 22634.28,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1771704000000,
+      "datetime": "2026-02-21 20:00:00+00:00",
+      "equity": 22634.28,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1771790400000,
+      "datetime": "2026-02-22 20:00:00+00:00",
+      "equity": 22416.19,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1771876800000,
+      "datetime": "2026-02-23 20:00:00+00:00",
+      "equity": 22100.71,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1771963200000,
+      "datetime": "2026-02-24 20:00:00+00:00",
+      "equity": 22439.5,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1772049600000,
+      "datetime": "2026-02-25 20:00:00+00:00",
+      "equity": 22342.11,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1772136000000,
+      "datetime": "2026-02-26 20:00:00+00:00",
+      "equity": 21905.94,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1772222400000,
+      "datetime": "2026-02-27 20:00:00+00:00",
+      "equity": 21251.68,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1772308800000,
+      "datetime": "2026-02-28 20:00:00+00:00",
+      "equity": 21493.08,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1772395200000,
+      "datetime": "2026-03-01 20:00:00+00:00",
+      "equity": 21056.9,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1772481600000,
+      "datetime": "2026-03-02 20:00:00+00:00",
+      "equity": 20184.55,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1772568000000,
+      "datetime": "2026-03-03 20:00:00+00:00",
+      "equity": 19748.38,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1772654400000,
+      "datetime": "2026-03-04 20:00:00+00:00",
+      "equity": 19869.08,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1772740800000,
+      "datetime": "2026-03-05 20:00:00+00:00",
+      "equity": 19432.9,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1772827200000,
+      "datetime": "2026-03-06 20:00:00+00:00",
+      "equity": 19892.39,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1772913600000,
+      "datetime": "2026-03-07 20:00:00+00:00",
+      "equity": 19892.39,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1773000000000,
+      "datetime": "2026-03-08 20:00:00+00:00",
+      "equity": 19892.39,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1773086400000,
+      "datetime": "2026-03-09 20:00:00+00:00",
+      "equity": 19456.21,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1773172800000,
+      "datetime": "2026-03-10 20:00:00+00:00",
+      "equity": 19795.0,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1773259200000,
+      "datetime": "2026-03-11 20:00:00+00:00",
+      "equity": 19358.83,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1773345600000,
+      "datetime": "2026-03-12 20:00:00+00:00",
+      "equity": 19358.83,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1773432000000,
+      "datetime": "2026-03-13 20:00:00+00:00",
+      "equity": 20036.4,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1773518400000,
+      "datetime": "2026-03-14 20:00:00+00:00",
+      "equity": 19818.31,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1773604800000,
+      "datetime": "2026-03-15 20:00:00+00:00",
+      "equity": 19818.31,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1773691200000,
+      "datetime": "2026-03-16 20:00:00+00:00",
+      "equity": 20277.8,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1773777600000,
+      "datetime": "2026-03-17 20:00:00+00:00",
+      "equity": 20059.71,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1773864000000,
+      "datetime": "2026-03-18 20:00:00+00:00",
+      "equity": 19623.54,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1773950400000,
+      "datetime": "2026-03-19 20:00:00+00:00",
+      "equity": 19962.33,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1774036800000,
+      "datetime": "2026-03-20 20:00:00+00:00",
+      "equity": 19962.33,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1774123200000,
+      "datetime": "2026-03-21 20:00:00+00:00",
+      "equity": 19962.33,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1774209600000,
+      "datetime": "2026-03-22 20:00:00+00:00",
+      "equity": 19962.33,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1774296000000,
+      "datetime": "2026-03-23 20:00:00+00:00",
+      "equity": 20083.03,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1774382400000,
+      "datetime": "2026-03-24 20:00:00+00:00",
+      "equity": 20083.03,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1774468800000,
+      "datetime": "2026-03-25 20:00:00+00:00",
+      "equity": 19864.94,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1774555200000,
+      "datetime": "2026-03-26 20:00:00+00:00",
+      "equity": 19985.64,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1774641600000,
+      "datetime": "2026-03-27 20:00:00+00:00",
+      "equity": 20324.43,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1774728000000,
+      "datetime": "2026-03-28 20:00:00+00:00",
+      "equity": 20445.13,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1774814400000,
+      "datetime": "2026-03-29 20:00:00+00:00",
+      "equity": 20227.04,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1774900800000,
+      "datetime": "2026-03-30 20:00:00+00:00",
+      "equity": 19911.56,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1774987200000,
+      "datetime": "2026-03-31 20:00:00+00:00",
+      "equity": 19911.56,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1775073600000,
+      "datetime": "2026-04-01 20:00:00+00:00",
+      "equity": 19693.48,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1775160000000,
+      "datetime": "2026-04-02 20:00:00+00:00",
+      "equity": 19814.18,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1775246400000,
+      "datetime": "2026-04-03 20:00:00+00:00",
+      "equity": 19596.09,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1775332800000,
+      "datetime": "2026-04-04 20:00:00+00:00",
+      "equity": 19596.09,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1775419200000,
+      "datetime": "2026-04-05 20:00:00+00:00",
+      "equity": 19596.09,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1775505600000,
+      "datetime": "2026-04-06 20:00:00+00:00",
+      "equity": 19378.0,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1775592000000,
+      "datetime": "2026-04-07 20:00:00+00:00",
+      "equity": 19159.91,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1775678400000,
+      "datetime": "2026-04-08 20:00:00+00:00",
+      "equity": 18505.65,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1775764800000,
+      "datetime": "2026-04-09 20:00:00+00:00",
+      "equity": 18287.56,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1775851200000,
+      "datetime": "2026-04-10 20:00:00+00:00",
+      "equity": 18287.56,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1775937600000,
+      "datetime": "2026-04-11 20:00:00+00:00",
+      "equity": 18408.26,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1776024000000,
+      "datetime": "2026-04-12 20:00:00+00:00",
+      "equity": 17972.09,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1776110400000,
+      "datetime": "2026-04-13 20:00:00+00:00",
+      "equity": 17972.09,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1776196800000,
+      "datetime": "2026-04-14 20:00:00+00:00",
+      "equity": 17754.0,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1776283200000,
+      "datetime": "2026-04-15 20:00:00+00:00",
+      "equity": 16881.65,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1776369600000,
+      "datetime": "2026-04-16 20:00:00+00:00",
+      "equity": 16663.56,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1776456000000,
+      "datetime": "2026-04-17 20:00:00+00:00",
+      "equity": 17002.35,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1776542400000,
+      "datetime": "2026-04-18 20:00:00+00:00",
+      "equity": 16784.26,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1776628800000,
+      "datetime": "2026-04-19 20:00:00+00:00",
+      "equity": 16348.09,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1776715200000,
+      "datetime": "2026-04-20 20:00:00+00:00",
+      "equity": 16348.09,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1776801600000,
+      "datetime": "2026-04-21 20:00:00+00:00",
+      "equity": 16348.09,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1776888000000,
+      "datetime": "2026-04-22 20:00:00+00:00",
+      "equity": 16468.79,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1776974400000,
+      "datetime": "2026-04-23 20:00:00+00:00",
+      "equity": 16468.79,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1777060800000,
+      "datetime": "2026-04-24 20:00:00+00:00",
+      "equity": 16468.79,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1777147200000,
+      "datetime": "2026-04-25 20:00:00+00:00",
+      "equity": 16468.79,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1777233600000,
+      "datetime": "2026-04-26 20:00:00+00:00",
+      "equity": 16468.79,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1777320000000,
+      "datetime": "2026-04-27 20:00:00+00:00",
+      "equity": 16468.79,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1777406400000,
+      "datetime": "2026-04-28 20:00:00+00:00",
+      "equity": 16250.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1777492800000,
+      "datetime": "2026-04-29 20:00:00+00:00",
+      "equity": 16250.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1777579200000,
+      "datetime": "2026-04-30 20:00:00+00:00",
+      "equity": 16250.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1777665600000,
+      "datetime": "2026-05-01 20:00:00+00:00",
+      "equity": 16250.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1777752000000,
+      "datetime": "2026-05-02 20:00:00+00:00",
+      "equity": 16250.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1777838400000,
+      "datetime": "2026-05-03 20:00:00+00:00",
+      "equity": 16250.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1777924800000,
+      "datetime": "2026-05-04 20:00:00+00:00",
+      "equity": 16032.61,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1778011200000,
+      "datetime": "2026-05-05 20:00:00+00:00",
+      "equity": 16032.61,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1778097600000,
+      "datetime": "2026-05-06 20:00:00+00:00",
+      "equity": 16492.1,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1778184000000,
+      "datetime": "2026-05-07 20:00:00+00:00",
+      "equity": 16492.1,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1778270400000,
+      "datetime": "2026-05-08 20:00:00+00:00",
+      "equity": 16830.89,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1778356800000,
+      "datetime": "2026-05-09 20:00:00+00:00",
+      "equity": 17169.68,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1778443200000,
+      "datetime": "2026-05-10 20:00:00+00:00",
+      "equity": 17169.68,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1778529600000,
+      "datetime": "2026-05-11 20:00:00+00:00",
+      "equity": 16733.5,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1778616000000,
+      "datetime": "2026-05-12 20:00:00+00:00",
+      "equity": 16079.24,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1778702400000,
+      "datetime": "2026-05-13 20:00:00+00:00",
+      "equity": 15981.85,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1778788800000,
+      "datetime": "2026-05-14 20:00:00+00:00",
+      "equity": 15763.76,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1778875200000,
+      "datetime": "2026-05-15 20:00:00+00:00",
+      "equity": 15327.59,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1778961600000,
+      "datetime": "2026-05-16 20:00:00+00:00",
+      "equity": 15666.38,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1779048000000,
+      "datetime": "2026-05-17 20:00:00+00:00",
+      "equity": 15448.29,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1779134400000,
+      "datetime": "2026-05-18 20:00:00+00:00",
+      "equity": 15787.08,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1779220800000,
+      "datetime": "2026-05-19 20:00:00+00:00",
+      "equity": 15787.08,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1779307200000,
+      "datetime": "2026-05-20 20:00:00+00:00",
+      "equity": 15568.99,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1779393600000,
+      "datetime": "2026-05-21 20:00:00+00:00",
+      "equity": 15350.9,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1779480000000,
+      "datetime": "2026-05-22 20:00:00+00:00",
+      "equity": 15471.6,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1779566400000,
+      "datetime": "2026-05-23 20:00:00+00:00",
+      "equity": 15035.43,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1779652800000,
+      "datetime": "2026-05-24 20:00:00+00:00",
+      "equity": 14817.34,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1779739200000,
+      "datetime": "2026-05-25 20:00:00+00:00",
+      "equity": 14381.16,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1779825600000,
+      "datetime": "2026-05-26 20:00:00+00:00",
+      "equity": 14381.16,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1779912000000,
+      "datetime": "2026-05-27 20:00:00+00:00",
+      "equity": 14163.08,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1779998400000,
+      "datetime": "2026-05-28 20:00:00+00:00",
+      "equity": 14404.48,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1780084800000,
+      "datetime": "2026-05-29 20:00:00+00:00",
+      "equity": 14743.26,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1780171200000,
+      "datetime": "2026-05-30 20:00:00+00:00",
+      "equity": 14525.18,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1780257600000,
+      "datetime": "2026-05-31 20:00:00+00:00",
+      "equity": 14525.18,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1780344000000,
+      "datetime": "2026-06-01 20:00:00+00:00",
+      "equity": 14089.0,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1780430400000,
+      "datetime": "2026-06-02 20:00:00+00:00",
+      "equity": 14766.58,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1780516800000,
+      "datetime": "2026-06-03 20:00:00+00:00",
+      "equity": 14548.49,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1780603200000,
+      "datetime": "2026-06-04 20:00:00+00:00",
+      "equity": 15903.64,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1780689600000,
+      "datetime": "2026-06-05 20:00:00+00:00",
+      "equity": 17258.79,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1780776000000,
+      "datetime": "2026-06-06 20:00:00+00:00",
+      "equity": 17597.58,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1780862400000,
+      "datetime": "2026-06-07 20:00:00+00:00",
+      "equity": 16943.31,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1780948800000,
+      "datetime": "2026-06-08 20:00:00+00:00",
+      "equity": 17064.01,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1781035200000,
+      "datetime": "2026-06-09 20:00:00+00:00",
+      "equity": 16409.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1781121600000,
+      "datetime": "2026-06-10 20:00:00+00:00",
+      "equity": 17087.33,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1781208000000,
+      "datetime": "2026-06-11 20:00:00+00:00",
+      "equity": 16651.15,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1781294400000,
+      "datetime": "2026-06-12 20:00:00+00:00",
+      "equity": 16651.15,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1781380800000,
+      "datetime": "2026-06-13 20:00:00+00:00",
+      "equity": 16651.15,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1781467200000,
+      "datetime": "2026-06-14 20:00:00+00:00",
+      "equity": 16651.15,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1781553600000,
+      "datetime": "2026-06-15 20:00:00+00:00",
+      "equity": 17110.64,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1781640000000,
+      "datetime": "2026-06-16 20:00:00+00:00",
+      "equity": 16238.29,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1781726400000,
+      "datetime": "2026-06-17 20:00:00+00:00",
+      "equity": 16238.29,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1781812800000,
+      "datetime": "2026-06-18 20:00:00+00:00",
+      "equity": 16915.86,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1781899200000,
+      "datetime": "2026-06-19 20:00:00+00:00",
+      "equity": 17254.65,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1781985600000,
+      "datetime": "2026-06-20 20:00:00+00:00",
+      "equity": 17254.65,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1782072000000,
+      "datetime": "2026-06-21 20:00:00+00:00",
+      "equity": 17254.65,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1782158400000,
+      "datetime": "2026-06-22 20:00:00+00:00",
+      "equity": 17254.65,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1782244800000,
+      "datetime": "2026-06-23 20:00:00+00:00",
+      "equity": 17714.14,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1782331200000,
+      "datetime": "2026-06-24 20:00:00+00:00",
+      "equity": 18391.71,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1782417600000,
+      "datetime": "2026-06-25 20:00:00+00:00",
+      "equity": 19069.29,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1782504000000,
+      "datetime": "2026-06-26 20:00:00+00:00",
+      "equity": 18415.03,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1782590400000,
+      "datetime": "2026-06-27 20:00:00+00:00",
+      "equity": 18415.03,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1782676800000,
+      "datetime": "2026-06-28 20:00:00+00:00",
+      "equity": 18415.03,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1782763200000,
+      "datetime": "2026-06-29 20:00:00+00:00",
+      "equity": 18415.03,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1782849600000,
+      "datetime": "2026-06-30 20:00:00+00:00",
+      "equity": 18753.81,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1782936000000,
+      "datetime": "2026-07-01 20:00:00+00:00",
+      "equity": 18317.64,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1783022400000,
+      "datetime": "2026-07-02 20:00:00+00:00",
+      "equity": 18656.43,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1783108800000,
+      "datetime": "2026-07-03 20:00:00+00:00",
+      "equity": 18995.21,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1783195200000,
+      "datetime": "2026-07-04 20:00:00+00:00",
+      "equity": 19334.0,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1783281600000,
+      "datetime": "2026-07-05 20:00:00+00:00",
+      "equity": 19115.91,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1783368000000,
+      "datetime": "2026-07-06 20:00:00+00:00",
+      "equity": 18461.65,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1783454400000,
+      "datetime": "2026-07-07 20:00:00+00:00",
+      "equity": 18025.48,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1783540800000,
+      "datetime": "2026-07-08 20:00:00+00:00",
+      "equity": 18146.18,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1783627200000,
+      "datetime": "2026-07-09 20:00:00+00:00",
+      "equity": 17710.0,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1783713600000,
+      "datetime": "2026-07-10 20:00:00+00:00",
+      "equity": 17491.91,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1783800000000,
+      "datetime": "2026-07-11 20:00:00+00:00",
+      "equity": 17612.61,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1783886400000,
+      "datetime": "2026-07-12 20:00:00+00:00",
+      "equity": 16958.35,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1783972800000,
+      "datetime": "2026-07-13 20:00:00+00:00",
+      "equity": 16958.35,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1784059200000,
+      "datetime": "2026-07-14 20:00:00+00:00",
+      "equity": 16860.96,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1784145600000,
+      "datetime": "2026-07-15 20:00:00+00:00",
+      "equity": 16860.96,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1784232000000,
+      "datetime": "2026-07-16 20:00:00+00:00",
+      "equity": 16642.88,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1784318400000,
+      "datetime": "2026-07-17 20:00:00+00:00",
+      "equity": 16424.79,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1784404800000,
+      "datetime": "2026-07-18 20:00:00+00:00",
+      "equity": 16206.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1784491200000,
+      "datetime": "2026-07-19 20:00:00+00:00",
+      "equity": 16206.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1784577600000,
+      "datetime": "2026-07-20 20:00:00+00:00",
+      "equity": 16206.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1784664000000,
+      "datetime": "2026-07-21 20:00:00+00:00",
+      "equity": 16327.4,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1784750400000,
+      "datetime": "2026-07-22 20:00:00+00:00",
+      "equity": 16109.31,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1784836800000,
+      "datetime": "2026-07-23 20:00:00+00:00",
+      "equity": 15891.23,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1784923200000,
+      "datetime": "2026-07-24 20:00:00+00:00",
+      "equity": 15673.14,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1785009600000,
+      "datetime": "2026-07-25 20:00:00+00:00",
+      "equity": 15673.14,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1785096000000,
+      "datetime": "2026-07-26 20:00:00+00:00",
+      "equity": 15673.14,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1785182400000,
+      "datetime": "2026-07-27 20:00:00+00:00",
+      "equity": 15236.96,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1785268800000,
+      "datetime": "2026-07-28 20:00:00+00:00",
+      "equity": 15575.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1785355200000,
+      "datetime": "2026-07-29 20:00:00+00:00",
+      "equity": 15575.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1785441600000,
+      "datetime": "2026-07-30 20:00:00+00:00",
+      "equity": 15357.66,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1785528000000,
+      "datetime": "2026-07-31 20:00:00+00:00",
+      "equity": 15357.66,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1785614400000,
+      "datetime": "2026-08-01 20:00:00+00:00",
+      "equity": 15478.36,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1785700800000,
+      "datetime": "2026-08-02 20:00:00+00:00",
+      "equity": 15260.28,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1785787200000,
+      "datetime": "2026-08-03 20:00:00+00:00",
+      "equity": 15260.28,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1785873600000,
+      "datetime": "2026-08-04 20:00:00+00:00",
+      "equity": 15260.28,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1785960000000,
+      "datetime": "2026-08-05 20:00:00+00:00",
+      "equity": 15042.19,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1786046400000,
+      "datetime": "2026-08-06 20:00:00+00:00",
+      "equity": 14824.1,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1786132800000,
+      "datetime": "2026-08-07 20:00:00+00:00",
+      "equity": 14387.93,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1786219200000,
+      "datetime": "2026-08-08 20:00:00+00:00",
+      "equity": 14169.84,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1786305600000,
+      "datetime": "2026-08-09 20:00:00+00:00",
+      "equity": 14169.84,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1786392000000,
+      "datetime": "2026-08-10 20:00:00+00:00",
+      "equity": 13951.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1786478400000,
+      "datetime": "2026-08-11 20:00:00+00:00",
+      "equity": 13951.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1786564800000,
+      "datetime": "2026-08-12 20:00:00+00:00",
+      "equity": 13951.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1786651200000,
+      "datetime": "2026-08-13 20:00:00+00:00",
+      "equity": 13951.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1786737600000,
+      "datetime": "2026-08-14 20:00:00+00:00",
+      "equity": 13951.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1786824000000,
+      "datetime": "2026-08-15 20:00:00+00:00",
+      "equity": 13951.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1786910400000,
+      "datetime": "2026-08-16 20:00:00+00:00",
+      "equity": 13951.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1786996800000,
+      "datetime": "2026-08-17 20:00:00+00:00",
+      "equity": 13951.75,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1787083200000,
+      "datetime": "2026-08-18 20:00:00+00:00",
+      "equity": 14290.54,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1787169600000,
+      "datetime": "2026-08-19 20:00:00+00:00",
+      "equity": 14411.24,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1787256000000,
+      "datetime": "2026-08-20 20:00:00+00:00",
+      "equity": 15088.81,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1787342400000,
+      "datetime": "2026-08-21 20:00:00+00:00",
+      "equity": 15766.39,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1787428800000,
+      "datetime": "2026-08-22 20:00:00+00:00",
+      "equity": 16225.88,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1787515200000,
+      "datetime": "2026-08-23 20:00:00+00:00",
+      "equity": 15910.4,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1787601600000,
+      "datetime": "2026-08-24 20:00:00+00:00",
+      "equity": 15692.31,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1787688000000,
+      "datetime": "2026-08-25 20:00:00+00:00",
+      "equity": 15474.23,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1787774400000,
+      "datetime": "2026-08-26 20:00:00+00:00",
+      "equity": 15474.23,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1787860800000,
+      "datetime": "2026-08-27 20:00:00+00:00",
+      "equity": 15038.05,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1787947200000,
+      "datetime": "2026-08-28 20:00:00+00:00",
+      "equity": 14819.96,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1788033600000,
+      "datetime": "2026-08-29 20:00:00+00:00",
+      "equity": 14819.96,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1788120000000,
+      "datetime": "2026-08-30 20:00:00+00:00",
+      "equity": 14819.96,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1788206400000,
+      "datetime": "2026-08-31 20:00:00+00:00",
+      "equity": 14601.88,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1788292800000,
+      "datetime": "2026-09-01 20:00:00+00:00",
+      "equity": 14383.79,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1788379200000,
+      "datetime": "2026-09-02 20:00:00+00:00",
+      "equity": 13947.61,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1788465600000,
+      "datetime": "2026-09-03 20:00:00+00:00",
+      "equity": 13850.23,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1788552000000,
+      "datetime": "2026-09-04 20:00:00+00:00",
+      "equity": 13195.96,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1788638400000,
+      "datetime": "2026-09-05 20:00:00+00:00",
+      "equity": 12977.88,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1788724800000,
+      "datetime": "2026-09-06 20:00:00+00:00",
+      "equity": 12880.49,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1788811200000,
+      "datetime": "2026-09-07 20:00:00+00:00",
+      "equity": 13219.28,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1788897600000,
+      "datetime": "2026-09-08 20:00:00+00:00",
+      "equity": 12783.1,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1788984000000,
+      "datetime": "2026-09-09 20:00:00+00:00",
+      "equity": 13121.89,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1789070400000,
+      "datetime": "2026-09-10 20:00:00+00:00",
+      "equity": 13363.29,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1789156800000,
+      "datetime": "2026-09-11 20:00:00+00:00",
+      "equity": 12709.03,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1789243200000,
+      "datetime": "2026-09-12 20:00:00+00:00",
+      "equity": 12490.94,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1789329600000,
+      "datetime": "2026-09-13 20:00:00+00:00",
+      "equity": 12272.85,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1789416000000,
+      "datetime": "2026-09-14 20:00:00+00:00",
+      "equity": 11836.68,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1789502400000,
+      "datetime": "2026-09-15 20:00:00+00:00",
+      "equity": 11739.29,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1789588800000,
+      "datetime": "2026-09-16 20:00:00+00:00",
+      "equity": 11521.2,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1789675200000,
+      "datetime": "2026-09-17 20:00:00+00:00",
+      "equity": 11085.03,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1789761600000,
+      "datetime": "2026-09-18 20:00:00+00:00",
+      "equity": 11762.6,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1789848000000,
+      "datetime": "2026-09-19 20:00:00+00:00",
+      "equity": 11665.21,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1789934400000,
+      "datetime": "2026-09-20 20:00:00+00:00",
+      "equity": 11229.04,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1790020800000,
+      "datetime": "2026-09-21 20:00:00+00:00",
+      "equity": 12027.31,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1790107200000,
+      "datetime": "2026-09-22 20:00:00+00:00",
+      "equity": 11154.96,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1790193600000,
+      "datetime": "2026-09-23 20:00:00+00:00",
+      "equity": 10718.79,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1790280000000,
+      "datetime": "2026-09-24 20:00:00+00:00",
+      "equity": 10500.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1790366400000,
+      "datetime": "2026-09-25 20:00:00+00:00",
+      "equity": 10500.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1790452800000,
+      "datetime": "2026-09-26 20:00:00+00:00",
+      "equity": 10500.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1790539200000,
+      "datetime": "2026-09-27 20:00:00+00:00",
+      "equity": 10500.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1790625600000,
+      "datetime": "2026-09-28 20:00:00+00:00",
+      "equity": 10500.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1790712000000,
+      "datetime": "2026-09-29 20:00:00+00:00",
+      "equity": 10064.53,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1790798400000,
+      "datetime": "2026-09-30 20:00:00+00:00",
+      "equity": 10064.53,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1790884800000,
+      "datetime": "2026-10-01 20:00:00+00:00",
+      "equity": 10064.53,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1790971200000,
+      "datetime": "2026-10-02 20:00:00+00:00",
+      "equity": 9628.35,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1791057600000,
+      "datetime": "2026-10-03 20:00:00+00:00",
+      "equity": 9192.18,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1791144000000,
+      "datetime": "2026-10-04 20:00:00+00:00",
+      "equity": 8974.09,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1791230400000,
+      "datetime": "2026-10-05 20:00:00+00:00",
+      "equity": 8876.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1791316800000,
+      "datetime": "2026-10-06 20:00:00+00:00",
+      "equity": 8876.7,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1791403200000,
+      "datetime": "2026-10-07 20:00:00+00:00",
+      "equity": 8681.93,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1791489600000,
+      "datetime": "2026-10-08 20:00:00+00:00",
+      "equity": 9818.99,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1791576000000,
+      "datetime": "2026-10-09 20:00:00+00:00",
+      "equity": 9382.81,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1791662400000,
+      "datetime": "2026-10-10 20:00:00+00:00",
+      "equity": 9285.43,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1791748800000,
+      "datetime": "2026-10-11 20:00:00+00:00",
+      "equity": 9067.34,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1791835200000,
+      "datetime": "2026-10-12 20:00:00+00:00",
+      "equity": 9188.04,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1791921600000,
+      "datetime": "2026-10-13 20:00:00+00:00",
+      "equity": 9308.74,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1792008000000,
+      "datetime": "2026-10-14 20:00:00+00:00",
+      "equity": 9090.65,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1792094400000,
+      "datetime": "2026-10-15 20:00:00+00:00",
+      "equity": 9550.14,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1792180800000,
+      "datetime": "2026-10-16 20:00:00+00:00",
+      "equity": 9550.14,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1792267200000,
+      "datetime": "2026-10-17 20:00:00+00:00",
+      "equity": 9332.05,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1792353600000,
+      "datetime": "2026-10-18 20:00:00+00:00",
+      "equity": 9332.05,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1792440000000,
+      "datetime": "2026-10-19 20:00:00+00:00",
+      "equity": 9332.05,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1792526400000,
+      "datetime": "2026-10-20 20:00:00+00:00",
+      "equity": 9113.96,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1792612800000,
+      "datetime": "2026-10-21 20:00:00+00:00",
+      "equity": 9234.66,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1792699200000,
+      "datetime": "2026-10-22 20:00:00+00:00",
+      "equity": 8798.49,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1792785600000,
+      "datetime": "2026-10-23 20:00:00+00:00",
+      "equity": 8798.49,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1792872000000,
+      "datetime": "2026-10-24 20:00:00+00:00",
+      "equity": 9137.28,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1792958400000,
+      "datetime": "2026-10-25 20:00:00+00:00",
+      "equity": 9137.28,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1793044800000,
+      "datetime": "2026-10-26 20:00:00+00:00",
+      "equity": 9137.28,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1793131200000,
+      "datetime": "2026-10-27 20:00:00+00:00",
+      "equity": 8919.19,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1793217600000,
+      "datetime": "2026-10-28 20:00:00+00:00",
+      "equity": 8483.01,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1793304000000,
+      "datetime": "2026-10-29 20:00:00+00:00",
+      "equity": 7174.49,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1793390400000,
+      "datetime": "2026-10-30 20:00:00+00:00",
+      "equity": 7174.49,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1793476800000,
+      "datetime": "2026-10-31 20:00:00+00:00",
+      "equity": 7174.49,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1793563200000,
+      "datetime": "2026-11-01 20:00:00+00:00",
+      "equity": 7174.49,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1793649600000,
+      "datetime": "2026-11-02 20:00:00+00:00",
+      "equity": 7513.28,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1793736000000,
+      "datetime": "2026-11-03 20:00:00+00:00",
+      "equity": 7295.19,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1793822400000,
+      "datetime": "2026-11-04 20:00:00+00:00",
+      "equity": 6640.93,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1793908800000,
+      "datetime": "2026-11-05 20:00:00+00:00",
+      "equity": 6543.54,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1793995200000,
+      "datetime": "2026-11-06 20:00:00+00:00",
+      "equity": 6325.45,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1794081600000,
+      "datetime": "2026-11-07 20:00:00+00:00",
+      "equity": 6664.24,
+      "open_trades": 1
+    },
+    {
+      "timestamp": 1794168000000,
+      "datetime": "2026-11-08 20:00:00+00:00",
+      "equity": 6664.24,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1794254400000,
+      "datetime": "2026-11-09 20:00:00+00:00",
+      "equity": 6905.64,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1794340800000,
+      "datetime": "2026-11-10 20:00:00+00:00",
+      "equity": 7583.21,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1794427200000,
+      "datetime": "2026-11-11 20:00:00+00:00",
+      "equity": 7147.04,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1794513600000,
+      "datetime": "2026-11-12 20:00:00+00:00",
+      "equity": 7485.83,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1794600000000,
+      "datetime": "2026-11-13 20:00:00+00:00",
+      "equity": 7388.44,
+      "open_trades": 2
+    },
+    {
+      "timestamp": 1794686400000,
+      "datetime": "2026-11-14 20:00:00+00:00",
+      "equity": 8404.8,
+      "open_trades": 0
+    },
+    {
+      "timestamp": 1794772800000,
+      "datetime": "2026-11-15 20:00:00+00:00",
+      "equity": 8404.8,
+      "open_trades": 2
+    }
+  ],
+  "insights": [
+    {
+      "title": "Hair-Trigger Wicks vs Noise Immunity",
+      "detail": "At 1.6% stop loss, 75% of trades wicked out due to 15m candle noise. Widening to 2.50% gives 56% more breathing room, surviving normal intraday fluctuations."
+    },
+    {
+      "title": "The Impact of Indian 1% TDS on Trade Frequency",
+      "detail": "Backtesting proved taking 500+ rapid scalps pays over \u20b913,000 in TDS alone on a \u20b930,000 wallet. Limiting trade frequency to 80-120 high-conviction setups shields against tax drain."
+    },
+    {
+      "title": "Coin Selectivity: Trend Leaders vs Choppy Traps",
+      "detail": "High-momentum coins like SOL and SUI produced positive net profit (+\u20b91,230 on SUI, +\u20b9576 on SOL), whereas range-bound tokens (NEAR, XRP) suffered 70%+ stop-outs."
+    },
+    {
+      "title": "Bitcoin King Macro Alignment",
+      "detail": "Enforcing the BTC Macro Regime guard (blocking alt longs when BTC is bearish and alt shorts when bullish) prevents counter-trend wicks from causing cascading stop-outs."
+    }
+  ]
+}
