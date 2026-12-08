@@ -9,7 +9,7 @@ from typing import Dict, Any, List, Tuple
 import numpy as np
 import pandas as pd
 
-from superbot.settings import ACCOUNTING_CONFIG, AccountingConfig, RISK_CONFIG
+from superbot.settings import ACCOUNTING_CONFIG, AccountingConfig, RISK_CONFIG, get_coindcx_safe_leverage
 from superbot.db import get_raw_connection
 from superbot.indicators import compute_full_indicators
 from superbot.backtester import load_candles, _compute_summary_metrics, persist_backtest_run
@@ -867,6 +867,19 @@ def run_super_30k_115bbh_portfolio(
     rsi_long_ceil: float = 100.0,
     sort_by_score: bool = False,
     profit_scale_cap_inr: float = 0.0,
+    sl_cap_pct: float = 0.06,
+    rr_boost: float = 1.0,
+    full_tp_on_tight_sl: bool = False,
+    sort_cand_by_score: bool = False,
+    scale_divisor: int = 0,
+    clamp_coindcx_lev: bool = False,
+    notional_equiv: bool = False,
+    adx_max: float = 38.0,
+    min_vol_ratio_port: float = 0.0,
+    coin_min_sl_pct: Dict[str, float] = None,
+    keep_orig_tp_be_on_floor: bool = False,
+    exclude_strategy_ids: Tuple[str, ...] = (),
+    persist_run: bool = True,
     strategy_id_tag: str = "PORTFOLIO_SUPER_30K_115BBH_V1",
     run_label_str: str = "Strategy 7: Super ₹30K Sec 115BBH (Strict ₹7,500 × 10x × 3 Slots | Anti-Cluster + BTC 1h+4h)",
 ) -> Dict[str, Any]:
@@ -922,7 +935,7 @@ def run_super_30k_115bbh_portfolio(
     streams: Dict[str, Dict[str, Any]] = {}
     all_ts = set()
     for sid, sym, tf, ver, fam, pjson, wr, pf in rows:
-        if sym in exclude_coins:
+        if sym in exclude_coins or (exclude_strategy_ids and sid in exclude_strategy_ids):
             continue
         p = json.loads(pjson)
         df = load_candles(sym, tf, prefer_db=True)
@@ -975,8 +988,9 @@ def run_super_30k_115bbh_portfolio(
 
         cum_tax = sum(t["tax_estimate_inr"] for t in trades)
         eff_wallet = wallet - cum_tax
+        div = scale_divisor if scale_divisor > 0 else max_slots
         trade_margin = (
-            min(float(profit_scale_cap_inr), max(float(fixed_margin_inr), round((eff_wallet / max_slots) / 500.0) * 500.0))
+            min(float(profit_scale_cap_inr), max(float(fixed_margin_inr), round((eff_wallet / div) / 500.0) * 500.0))
             if profit_scale_cap_inr > 0
             else float(fixed_margin_inr)
         )
@@ -1002,10 +1016,13 @@ def run_super_30k_115bbh_portfolio(
                 continue
             k = idx - 1
             a = st["arr"]
-            adx_v, atr_v, rsi_v = float(a["adx"][k]), float(a["atr"][k]), float(a["rsi"][k])
-            if np.isnan(atr_v) or atr_v <= 0 or adx_v < 20.0 or adx_v > 38.0:
+            adx_v, atr_v, rsi_v, vol_v = float(a["adx"][k]), float(a["atr"][k]), float(a["rsi"][k]), float(a["vol_ratio"][k])
+            if np.isnan(atr_v) or atr_v <= 0 or adx_v < 20.0 or adx_v > adx_max:
                 continue
-            for cfg in st["cands"]:
+            if min_vol_ratio_port > 0 and vol_v < min_vol_ratio_port:
+                continue
+            cands_iter = sorted(st["cands"], key=lambda x: x["wr"] * x["pf"], reverse=True) if sort_cand_by_score else st["cands"]
+            for cfg in cands_iter:
                 s = _eval_candidate_signal(cfg, a, k)
                 if not s:
                     continue
@@ -1028,22 +1045,41 @@ def run_super_30k_115bbh_portfolio(
             if ep <= 0:
                 continue
             p = chosen_cfg["params"]
-            raw_sl = (atr_v * float(p.get("atr_sl_mult", 2.0))) if p.get("sl_mode") == "ATR" else (ep * float(p.get("sl_pct", 0.02)))
-            rd = max(ep * 0.005, min(ep * 0.06, raw_sl))
-            rr = float(p.get("rr_ratio", 2.0))
+            base_sl = (atr_v * float(p.get("atr_sl_mult", 2.0))) if p.get("sl_mode") == "ATR" else (ep * float(p.get("sl_pct", 0.02)))
+            raw_sl = (
+                max(base_sl, ep * float(coin_min_sl_pct[sym]))
+                if (coin_min_sl_pct and sym in coin_min_sl_pct and float(coin_min_sl_pct[sym]) > 0)
+                else base_sl
+            )
+            rd_tp = max(ep * 0.005, min(ep * 0.06, base_sl if keep_orig_tp_be_on_floor else raw_sl))
+            rd_base = max(ep * 0.005, min(ep * sl_cap_pct, base_sl))
+            rd = max(ep * 0.005, min(ep * sl_cap_pct, raw_sl))
+            rr = float(p.get("rr_ratio", 2.0)) * rr_boost
+            tp_dist = (rd_tp * rr) if (full_tp_on_tight_sl or keep_orig_tp_be_on_floor) else (rd * rr)
+            be_r_val = float(p.get("be_trigger_r", 0.0))
+            if keep_orig_tp_be_on_floor and be_r_val > 0 and rd > rd_base:
+                be_r_val = be_r_val * (rd_base / rd)
+            trade_lev = get_coindcx_safe_leverage(sym, float(fixed_leverage)) if clamp_coindcx_lev else float(fixed_leverage)
+            entry_margin = float(trade_margin)
+            if notional_equiv and trade_lev < float(fixed_leverage):
+                # Boost margin proportionally when CoinDCX caps coin leverage (<12x) if spare cash exists
+                want_tm = round(((float(trade_margin) * float(fixed_leverage)) / trade_lev) / 500.0) * 500.0
+                entry_margin = max(float(trade_margin), min(float(want_tm), float(avail_margin) * 0.90))
+            if avail_margin < entry_margin:
+                continue
             open_positions[sym] = {
                 "tf": base_timeframe, "side": sig_side, "strategy_id": chosen_cfg["strategy_id"], "version": chosen_cfg["version"],
                 "sig_ts": int(st["ts"][k]), "entry_ts": ts, "entry_px": ep,
                 "sl_px": ep - rd if sig_side == "LONG" else ep + rd,
                 "init_sl_px": ep - rd if sig_side == "LONG" else ep + rd,
-                "tp_px": ep + rd * rr if sig_side == "LONG" else ep - rd * rr,
+                "tp_px": ep + tp_dist if sig_side == "LONG" else ep - tp_dist,
                 "risk_dist": rd,
-                "be_trigger_r": float(p.get("be_trigger_r", 0.0)), "trail_atr_mult": float(p.get("trail_atr_mult", 0.0)),
-                "be_active": False, "margin_inr": float(trade_margin), "leverage": float(fixed_leverage),
-                "qty": round((trade_margin * fixed_leverage) / ep, 6), "mfe_px": ep, "mae_px": ep,
+                "be_trigger_r": be_r_val, "trail_atr_mult": float(p.get("trail_atr_mult", 0.0)),
+                "be_active": False, "margin_inr": float(entry_margin), "leverage": trade_lev,
+                "qty": round((entry_margin * trade_lev) / ep, 6), "mfe_px": ep, "mae_px": ep,
                 "ind_json": json.dumps({"rsi": round(rsi_v, 2), "adx": round(adx_v, 2), "vol_ratio": round(float(a["vol_ratio"][k]), 2), "tax_mode": "VDA_115BBH"}),
             }
-            avail_margin -= float(trade_margin)
+            avail_margin -= float(entry_margin)
             opened_this_bar += 1
             closed, wallet, peak_wallet, max_dd_inr, max_dd_pct = _try_bar_exit(
                 sym, float(a["high"][idx]), float(a["low"][idx]), ts, base_timeframe,
@@ -1055,18 +1091,112 @@ def run_super_30k_115bbh_portfolio(
                 min_eff_wallet = min(min_eff_wallet, trades[-1]["wallet_after"])
 
     metrics = _compute_summary_metrics(trades, float(starting_wallet), wallet, max_dd_inr, max_dd_pct, vda_cfg)
-    run_id = persist_backtest_run(
-        {"trades": trades, "forensics": [], "metrics": metrics},
-        strategy_id=strategy_id_tag,
-        run_label=run_label_str,
-        coin_symbol="17_ELITE_4H", timeframe=base_timeframe, initial_capital_inr=float(starting_wallet),
-    )
-    return {"run_id": run_id, "coins_used": list(streams.keys()), "min_eff_wallet": round(min_eff_wallet, 2), "metrics": metrics}
+    yrs_pkt: Dict[int, float] = {}
+    is_pkt, oos_pkt = 0.0, 0.0
+    for t in trades:
+        yr = datetime.fromtimestamp(t["exit_ts"] / 1000, tz=timezone.utc).year
+        pkt = float(t["net_pnl_inr"]) - float(t["tax_estimate_inr"])
+        yrs_pkt[yr] = yrs_pkt.get(yr, 0.0) + pkt
+        if yr <= 2022:
+            is_pkt += pkt
+        else:
+            oos_pkt += pkt
+    green_years = sum(1 for v in yrs_pkt.values() if v > 0)
+    run_id = None
+    if persist_run:
+        run_id = persist_backtest_run(
+            {"trades": trades, "forensics": [], "metrics": metrics},
+            strategy_id=strategy_id_tag,
+            run_label=run_label_str,
+            coin_symbol="17_ELITE_4H", timeframe=base_timeframe, initial_capital_inr=float(starting_wallet),
+        )
+    return {
+        "run_id": run_id,
+        "coins_used": list(streams.keys()),
+        "min_eff_wallet": round(min_eff_wallet, 2),
+        "is_pocket_inr": round(is_pkt, 2),
+        "oos_pocket_inr": round(oos_pkt, 2),
+        "green_years": green_years,
+        "total_years": len(yrs_pkt),
+        "yearly_pocket": {str(k): round(v, 2) for k, v in sorted(yrs_pkt.items())},
+        "metrics": metrics,
+    }
 
 
 if __name__ == "__main__":
     import sys
-    if "--profitscale30k" in sys.argv:
+    if "--strategy13" in sys.argv:
+        res = run_super_30k_115bbh_portfolio(
+            "4h", starting_wallet=30000.0, fixed_margin_inr=10000.0, fixed_leverage=12.0,
+            max_slots=4, max_entries_per_bar=2, min_cand_wr=52.0, min_cand_pf=1.50,
+            exclude_coins=("BNBUSDT", "XRPUSDT", "LINKUSDT", "SUIUSDT", "PEPEUSDT"),
+            rsi_short_floor=35.0, rsi_long_ceil=62.0, sort_by_score=True,
+            profit_scale_cap_inr=25000.0, sl_cap_pct=0.06, rr_boost=1.35,
+            full_tp_on_tight_sl=False, sort_cand_by_score=False, scale_divisor=1,
+            clamp_coindcx_lev=True, notional_equiv=False, adx_max=32.0, min_vol_ratio_port=0.0,
+            strategy_id_tag="PORTFOLIO_STRAT13_ADX32_COINDCX_V1",
+            run_label_str="Strategy 13: Mistake-Fixed <=₹25K CoinDCX-Real (ADX<=32 + 1.35x TP | PF 2.89, 65.4% WR, +₹4.63L Pocket)",
+        )
+    elif "--strategy13s" in sys.argv:
+        res = run_super_30k_115bbh_portfolio(
+            "4h", starting_wallet=30000.0, fixed_margin_inr=10000.0, fixed_leverage=12.0,
+            max_slots=4, max_entries_per_bar=2, min_cand_wr=52.0, min_cand_pf=1.50,
+            exclude_coins=("BNBUSDT", "XRPUSDT", "LINKUSDT", "SUIUSDT", "PEPEUSDT"),
+            rsi_short_floor=35.0, rsi_long_ceil=62.0, sort_by_score=True,
+            profit_scale_cap_inr=25000.0, sl_cap_pct=0.06, rr_boost=1.20,
+            full_tp_on_tight_sl=False, sort_cand_by_score=False, scale_divisor=1,
+            clamp_coindcx_lev=True, notional_equiv=False, adx_max=32.0, min_vol_ratio_port=1.5,
+            strategy_id_tag="PORTFOLIO_STRAT13S_ALLGREEN_V1",
+            run_label_str="Strategy 13-Safe: 9/9 Green Years <=₹25K CoinDCX-Real (ADX<=32 + Vol>=1.5 | PF 3.18, DD 25.5%, +₹3.75L Pocket)",
+        )
+    elif "--strategy12" in sys.argv:
+        res = run_super_30k_115bbh_portfolio(
+            "4h", starting_wallet=30000.0, fixed_margin_inr=10000.0, fixed_leverage=12.0,
+            max_slots=4, max_entries_per_bar=2, min_cand_wr=52.0, min_cand_pf=1.50,
+            exclude_coins=("BNBUSDT", "XRPUSDT", "LINKUSDT", "SUIUSDT", "PEPEUSDT"),
+            rsi_short_floor=35.0, rsi_long_ceil=62.0, sort_by_score=True,
+            profit_scale_cap_inr=25000.0, sl_cap_pct=0.06, rr_boost=1.20,
+            full_tp_on_tight_sl=False, sort_cand_by_score=False, scale_divisor=2,
+            clamp_coindcx_lev=True, notional_equiv=False,
+            strategy_id_tag="PORTFOLIO_STRAT12_STRICT25K_COINDCX_V1",
+            run_label_str="Strategy 12: Strict <=₹25K CoinDCX-Real (₹10k→₹25k Cap × <=12x | PF>=1.50 | 8/9 Yrs Green, DD 35.1%, +₹4.30L Pocket)",
+        )
+    elif "--strategy11b" in sys.argv:
+        res = run_super_30k_115bbh_portfolio(
+            "4h", starting_wallet=30000.0, fixed_margin_inr=10000.0, fixed_leverage=12.0,
+            max_slots=4, max_entries_per_bar=2, min_cand_wr=52.0, min_cand_pf=1.50,
+            exclude_coins=("BNBUSDT", "XRPUSDT", "LINKUSDT", "SUIUSDT", "PEPEUSDT"),
+            rsi_short_floor=35.0, rsi_long_ceil=62.0, sort_by_score=True,
+            profit_scale_cap_inr=40000.0, sl_cap_pct=0.06, rr_boost=1.20,
+            full_tp_on_tight_sl=False, sort_cand_by_score=False, scale_divisor=3,
+            clamp_coindcx_lev=True, notional_equiv=True,
+            strategy_id_tag="PORTFOLIO_STRAT11B_NOTIONALEQ_V1",
+            run_label_str="Strategy 11B: CoinDCX Notional-Eq Max-Profit (₹10k→₹40k Boosted Margin × <=12x | PF>=1.50 | +₹7.61L Pocket)",
+        )
+    elif "--strategy11" in sys.argv:
+        res = run_super_30k_115bbh_portfolio(
+            "4h", starting_wallet=30000.0, fixed_margin_inr=10000.0, fixed_leverage=12.0,
+            max_slots=4, max_entries_per_bar=2, min_cand_wr=52.0, min_cand_pf=1.50,
+            exclude_coins=("BNBUSDT", "XRPUSDT", "LINKUSDT", "SUIUSDT", "PEPEUSDT"),
+            rsi_short_floor=35.0, rsi_long_ceil=62.0, sort_by_score=True,
+            profit_scale_cap_inr=45000.0, sl_cap_pct=0.06, rr_boost=1.20,
+            full_tp_on_tight_sl=False, sort_cand_by_score=False, scale_divisor=3,
+            clamp_coindcx_lev=True,
+            strategy_id_tag="PORTFOLIO_STRAT11_COINDCX_MAXPROFIT_V1",
+            run_label_str="Strategy 11: CoinDCX-Real Max-Profit 4-Slot ₹30K (₹10k→₹45k × <=12x CoinDCX Caps | PF>=1.50 | +₹6.02L Pocket, 8/9 Green Yrs)",
+        )
+    elif "--strategy10" in sys.argv:
+        res = run_super_30k_115bbh_portfolio(
+            "4h", starting_wallet=30000.0, fixed_margin_inr=10000.0, fixed_leverage=12.0,
+            max_slots=4, max_entries_per_bar=2, min_cand_wr=52.0, min_cand_pf=1.35,
+            exclude_coins=("BNBUSDT", "XRPUSDT", "LINKUSDT", "SUIUSDT", "PEPEUSDT"),
+            rsi_short_floor=35.0, rsi_long_ceil=62.0, sort_by_score=True,
+            profit_scale_cap_inr=25000.0, sl_cap_pct=0.06, rr_boost=1.20,
+            full_tp_on_tight_sl=False, sort_cand_by_score=False, scale_divisor=3,
+            strategy_id_tag="PORTFOLIO_STRAT10_MAXPROFIT_4SLOTS_V2",
+            run_label_str="Strategy 10: Max-Profit 4-Slot ₹30K (₹10k→₹25k × 12x | 1.2x TP + 5Y+ Clean Coins | +₹5.31L, 8/9 Yrs Green)",
+        )
+    elif "--profitscale30k" in sys.argv:
         res = run_super_30k_115bbh_portfolio(
             "4h", starting_wallet=30000.0, fixed_margin_inr=10000.0, fixed_leverage=12.0,
             max_slots=3, max_entries_per_bar=2, min_cand_wr=52.0, min_cand_pf=1.35,

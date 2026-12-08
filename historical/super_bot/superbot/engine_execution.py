@@ -128,11 +128,113 @@ class ExecutionManager:
         self._log_exec(coin, "OPEN", "FILLED_PAPER", f"Opened {proposal['signal']} {coin} @ {entry_px}", sizing, pos_id)
         return pos_id
 
-    def update_and_manage_positions(self, live_prices: Dict[str, float]) -> List[Dict[str, Any]]:
+    def _finalize_close_position(
+        self,
+        pos: Dict[str, Any],
+        exit_px: float,
+        exit_reason: str,
+        now_dt: datetime,
+        hold_hrs: float,
+    ) -> Dict[str, Any]:
+        """Persist closed paper trade, fees/taxes ledger row, delete active position, and log close event."""
+        coin = pos["coin_symbol"]
+        side = pos["side"]
+        entry_px = float(pos["entry_price"])
+        sl_px = float(pos["stop_loss"])
+        tp_px = float(pos["take_profit"])
+        peak = float(pos["peak_price"])
+        valley = float(pos["valley_price"])
+        opened_dt = pos["opened_at"] if isinstance(pos["opened_at"], datetime) else datetime.fromisoformat(str(pos["opened_at"]))
+        now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+
+        final_costs = compute_trade_costs(
+            side=side, entry_price=entry_px, exit_price=exit_px,
+            margin_inr=float(pos["margin_inr"]), leverage=float(pos["leverage"]),
+            holding_hours=hold_hrs, cfg=ACCOUNTING_CONFIG,
+        )
+        mfe_pct = ((peak - entry_px) / entry_px * 100.0) if side == "LONG" else ((entry_px - peak) / entry_px * 100.0)
+        mae_pct = ((valley - entry_px) / entry_px * 100.0) if side == "LONG" else ((entry_px - valley) / entry_px * 100.0)
+
+        conn = get_raw_connection()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COALESCE(SUM(net_pnl_inr), 0) FROM paper_trades")
+                prev_net = float(cur.fetchone()[0])
+                wallet_after = round(RISK_CONFIG.paper_starting_capital_inr + prev_net + final_costs["cash_pnl_before_tax_inr"], 2)
+
+                cur.execute(
+                    """
+                    INSERT INTO paper_trades (
+                        coin_symbol, trading_pair, strategy_id, strategy_version, timeframe, side,
+                        margin_inr, leverage, qty, entry_price, exit_price, stop_loss, take_profit,
+                        mfe_pct, mae_pct, exit_reason, gross_pnl_inr, fee_inr, gst_inr, funding_inr,
+                        slippage_inr, tds_withheld_inr, tax_estimate_inr, net_pnl_inr, wallet_after_inr,
+                        entry_dt, exit_dt, is_simulated
+                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,%s,%s,%s,%s,1)
+                    """,
+                    (
+                        coin, pos["trading_pair"], pos["strategy_id"], pos["strategy_version"],
+                        pos["timeframe"], side, pos["margin_inr"], pos["leverage"], pos["qty"],
+                        entry_px, exit_px, sl_px, tp_px, round(mfe_pct, 3), round(mae_pct, 3),
+                        exit_reason, final_costs["raw_gross_pnl_inr"], final_costs["fee_inr"],
+                        final_costs["gst_inr"], final_costs["funding_inr"], final_costs["slippage_inr"],
+                        final_costs["tds_withheld_inr"], final_costs["cash_pnl_before_tax_inr"],
+                        wallet_after, opened_dt.strftime("%Y-%m-%d %H:%M:%S"), now_str,
+                    ),
+                )
+                fy = get_indian_fiscal_year(now_dt)
+                cur.execute(
+                    """
+                    INSERT INTO fees_and_taxes (
+                        mode, run_id, ref_trade_id, fiscal_year, event_dt, coin_symbol, side,
+                        notional_inr, gross_pnl_inr, exchange_fee_inr, gst_inr, funding_inr,
+                        slippage_inr, tds_credit_inr, tax_model, taxable_gain_inr, estimated_tax_inr, notes
+                    ) VALUES ('PAPER', NULL, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, %s)
+                    """,
+                    (
+                        pos["position_id"], fy, now_str, coin, side, final_costs["notional_inr"],
+                        final_costs["raw_gross_pnl_inr"], final_costs["fee_inr"], final_costs["gst_inr"],
+                        final_costs["funding_inr"], final_costs["slippage_inr"], final_costs["tds_withheld_inr"],
+                        ACCOUNTING_CONFIG.tax_model, max(0.0, final_costs["cash_pnl_before_tax_inr"]),
+                        f"Paper exit: {exit_reason}",
+                    ),
+                )
+                cur.execute("DELETE FROM active_positions WHERE position_id=%s", (pos["position_id"],))
+            conn.commit()
+        finally:
+            conn.close()
+
+        closed_evt = {
+            "position_id": pos["position_id"],
+            "coin_symbol": coin,
+            "exit_reason": exit_reason,
+            "exit_price": exit_px,
+            "net_pnl_inr": final_costs["cash_pnl_before_tax_inr"],
+        }
+        self._log_exec(coin, "CLOSE", exit_reason, f"Closed {coin} ({exit_reason}) @ {exit_px}", {"net": closed_evt["net_pnl_inr"]}, pos["position_id"])
+        return closed_evt
+
+    def close_position_manual(self, position_id: str) -> Optional[Dict[str, Any]]:
+        """Manually close an open paper position at its latest marked price."""
+        open_pos = self.get_open_positions()
+        pos = next((p for p in open_pos if p["position_id"] == position_id), None)
+        if not pos:
+            return None
+        now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
+        opened_dt = pos["opened_at"] if isinstance(pos["opened_at"], datetime) else datetime.fromisoformat(str(pos["opened_at"]))
+        hold_hrs = max(0.0, (now_dt - opened_dt).total_seconds() / 3600.0)
+        return self._finalize_close_position(pos, float(pos["current_price"]), "MANUAL_CLOSE", now_dt, hold_hrs)
+
+    def update_and_manage_positions(
+        self,
+        live_prices: Dict[str, float],
+        bar_history: Optional[Dict[str, List[Dict[str, float]]]] = None,
+    ) -> List[Dict[str, Any]]:
         open_pos = self.get_open_positions()
         closed_events = []
         now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
         now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+        bar_history = bar_history or {}
 
         for pos in open_pos:
             coin = pos["coin_symbol"]
@@ -141,46 +243,89 @@ class ExecutionManager:
             sl_px = float(pos["stop_loss"])
             tp_px = float(pos["take_profit"])
             side = pos["side"]
-            peak = max(float(pos["peak_price"]), cur_px) if side == "LONG" else min(float(pos["peak_price"]), cur_px)
-            valley = min(float(pos["valley_price"]), cur_px) if side == "LONG" else max(float(pos["valley_price"]), cur_px)
+            peak = float(pos["peak_price"])
+            valley = float(pos["valley_price"])
             be_locked = bool(pos["breakeven_locked"])
             risk_dist = abs(entry_px - sl_px)
 
-            if not be_locked and risk_dist > 0:
-                fav = (cur_px - entry_px) if side == "LONG" else (entry_px - cur_px)
-                if fav >= risk_dist:
-                    sl_px = entry_px + risk_dist * 0.10 if side == "LONG" else entry_px - risk_dist * 0.10
-                    be_locked = True
-
             opened_dt = pos["opened_at"] if isinstance(pos["opened_at"], datetime) else datetime.fromisoformat(str(pos["opened_at"]))
-            hold_hrs = max(0.0, (now_dt - opened_dt).total_seconds() / 3600.0)
+            opened_ms = int(opened_dt.replace(tzinfo=timezone.utc).timestamp() * 1000)
+
+            exit_reason = None
+            exit_px = cur_px
+            exit_dt = now_dt
+
+            # Replay 5m intra-candle highs/lows chronologically since entry so wick SL/TP/BE are never missed
+            for bar in bar_history.get(coin, []):
+                if int(bar.get("ts", 0)) < opened_ms:
+                    continue
+                hi = float(bar["high"])
+                lo = float(bar["low"])
+                peak = max(peak, hi) if side == "LONG" else min(peak, lo)
+                valley = min(valley, lo) if side == "LONG" else max(valley, hi)
+
+                if not be_locked and risk_dist > 0:
+                    fav_bar = (hi - entry_px) if side == "LONG" else (entry_px - lo)
+                    if fav_bar >= risk_dist:
+                        sl_px = entry_px + risk_dist * 0.10 if side == "LONG" else entry_px - risk_dist * 0.10
+                        be_locked = True
+
+                if side == "LONG":
+                    if lo <= sl_px:
+                        exit_reason = "BREAKEVEN_LOCK" if be_locked else "SL_HIT"
+                        exit_px = sl_px
+                    elif hi >= tp_px:
+                        exit_reason = "TP_HIT"
+                        exit_px = tp_px
+                else:
+                    if hi >= sl_px:
+                        exit_reason = "BREAKEVEN_LOCK" if be_locked else "SL_HIT"
+                        exit_px = sl_px
+                    elif lo <= tp_px:
+                        exit_reason = "TP_HIT"
+                        exit_px = tp_px
+
+                if exit_reason:
+                    exit_dt = datetime.fromtimestamp(int(bar["ts"]) / 1000.0, tz=timezone.utc).replace(tzinfo=None)
+                    break
+
+            # Also evaluate current real-time ticker tick if no historical bar already exited
+            if exit_reason is None:
+                peak = max(peak, cur_px) if side == "LONG" else min(peak, cur_px)
+                valley = min(valley, cur_px) if side == "LONG" else max(valley, cur_px)
+
+                if not be_locked and risk_dist > 0:
+                    fav = (cur_px - entry_px) if side == "LONG" else (entry_px - cur_px)
+                    if fav >= risk_dist:
+                        sl_px = entry_px + risk_dist * 0.10 if side == "LONG" else entry_px - risk_dist * 0.10
+                        be_locked = True
+
+                if side == "LONG":
+                    if cur_px <= sl_px:
+                        exit_reason = "BREAKEVEN_LOCK" if be_locked else "SL_HIT"
+                        exit_px = sl_px
+                    elif cur_px >= tp_px:
+                        exit_reason = "TP_HIT"
+                        exit_px = tp_px
+                else:
+                    if cur_px >= sl_px:
+                        exit_reason = "BREAKEVEN_LOCK" if be_locked else "SL_HIT"
+                        exit_px = sl_px
+                    elif cur_px <= tp_px:
+                        exit_reason = "TP_HIT"
+                        exit_px = tp_px
+
+            hold_hrs = max(0.0, (exit_dt - opened_dt).total_seconds() / 3600.0)
             est = compute_trade_costs(
                 side=side, entry_price=entry_px, exit_price=cur_px,
                 margin_inr=float(pos["margin_inr"]), leverage=float(pos["leverage"]),
                 holding_hours=hold_hrs, cfg=ACCOUNTING_CONFIG,
             )
 
-            exit_reason = None
-            exit_px = cur_px
-            if side == "LONG":
-                if cur_px <= sl_px:
-                    exit_reason = "BREAKEVEN_LOCK" if be_locked else "SL_HIT"
-                    exit_px = sl_px
-                elif cur_px >= tp_px:
-                    exit_reason = "TP_HIT"
-                    exit_px = tp_px
-            else:
-                if cur_px >= sl_px:
-                    exit_reason = "BREAKEVEN_LOCK" if be_locked else "SL_HIT"
-                    exit_px = sl_px
-                elif cur_px <= tp_px:
-                    exit_reason = "TP_HIT"
-                    exit_px = tp_px
-
-            conn = get_raw_connection()
-            try:
-                with conn.cursor() as cur:
-                    if exit_reason is None:
+            if exit_reason is None:
+                conn = get_raw_connection()
+                try:
+                    with conn.cursor() as cur:
                         cur.execute(
                             """
                             UPDATE active_positions SET
@@ -194,68 +339,11 @@ class ExecutionManager:
                                 est["raw_gross_pnl_inr"], est["cash_pnl_before_tax_inr"], now_str, pos["position_id"],
                             ),
                         )
-                    else:
-                        final_costs = compute_trade_costs(
-                            side=side, entry_price=entry_px, exit_price=exit_px,
-                            margin_inr=float(pos["margin_inr"]), leverage=float(pos["leverage"]),
-                            holding_hours=hold_hrs, cfg=ACCOUNTING_CONFIG,
-                        )
-                        mfe_pct = ((peak - entry_px) / entry_px * 100.0) if side == "LONG" else ((entry_px - peak) / entry_px * 100.0)
-                        mae_pct = ((valley - entry_px) / entry_px * 100.0) if side == "LONG" else ((entry_px - valley) / entry_px * 100.0)
-
-                        cur.execute("SELECT COALESCE(SUM(net_pnl_inr), 0) FROM paper_trades")
-                        prev_net = float(cur.fetchone()[0])
-                        wallet_after = round(RISK_CONFIG.paper_starting_capital_inr + prev_net + final_costs["cash_pnl_before_tax_inr"], 2)
-
-                        cur.execute(
-                            """
-                            INSERT INTO paper_trades (
-                                coin_symbol, trading_pair, strategy_id, strategy_version, timeframe, side,
-                                margin_inr, leverage, qty, entry_price, exit_price, stop_loss, take_profit,
-                                mfe_pct, mae_pct, exit_reason, gross_pnl_inr, fee_inr, gst_inr, funding_inr,
-                                slippage_inr, tds_withheld_inr, tax_estimate_inr, net_pnl_inr, wallet_after_inr,
-                                entry_dt, exit_dt, is_simulated
-                            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,%s,%s,%s,%s,1)
-                            """,
-                            (
-                                coin, pos["trading_pair"], pos["strategy_id"], pos["strategy_version"],
-                                pos["timeframe"], side, pos["margin_inr"], pos["leverage"], pos["qty"],
-                                entry_px, exit_px, sl_px, tp_px, round(mfe_pct, 3), round(mae_pct, 3),
-                                exit_reason, final_costs["raw_gross_pnl_inr"], final_costs["fee_inr"],
-                                final_costs["gst_inr"], final_costs["funding_inr"], final_costs["slippage_inr"],
-                                final_costs["tds_withheld_inr"], final_costs["cash_pnl_before_tax_inr"],
-                                wallet_after, opened_dt.strftime("%Y-%m-%d %H:%M:%S"), now_str,
-                            ),
-                        )
-                        fy = get_indian_fiscal_year(now_dt)
-                        cur.execute(
-                            """
-                            INSERT INTO fees_and_taxes (
-                                mode, run_id, ref_trade_id, fiscal_year, event_dt, coin_symbol, side,
-                                notional_inr, gross_pnl_inr, exchange_fee_inr, gst_inr, funding_inr,
-                                slippage_inr, tds_credit_inr, tax_model, taxable_gain_inr, estimated_tax_inr, notes
-                            ) VALUES ('PAPER', NULL, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, %s)
-                            """,
-                            (
-                                pos["position_id"], fy, now_str, coin, side, final_costs["notional_inr"],
-                                final_costs["raw_gross_pnl_inr"], final_costs["fee_inr"], final_costs["gst_inr"],
-                                final_costs["funding_inr"], final_costs["slippage_inr"], final_costs["tds_withheld_inr"],
-                                ACCOUNTING_CONFIG.tax_model, max(0.0, final_costs["cash_pnl_before_tax_inr"]),
-                                f"Paper exit: {exit_reason}",
-                            ),
-                        )
-                        cur.execute("DELETE FROM active_positions WHERE position_id=%s", (pos["position_id"],))
-                        closed_events.append({
-                            "position_id": pos["position_id"],
-                            "coin_symbol": coin,
-                            "exit_reason": exit_reason,
-                            "net_pnl_inr": final_costs["cash_pnl_before_tax_inr"],
-                        })
-                conn.commit()
-            finally:
-                conn.close()
-
-            if exit_reason:
-                self._log_exec(coin, "CLOSE", exit_reason, f"Closed {coin} ({exit_reason}) @ {exit_px}", {"net": closed_events[-1]["net_pnl_inr"]}, pos["position_id"])
+                    conn.commit()
+                finally:
+                    conn.close()
+            else:
+                pos_updated = {**pos, "stop_loss": sl_px, "peak_price": peak, "valley_price": valley}
+                closed_events.append(self._finalize_close_position(pos_updated, exit_px, exit_reason, exit_dt, hold_hrs))
 
         return closed_events

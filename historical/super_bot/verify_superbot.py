@@ -41,9 +41,16 @@ def main():
 
     print("5. Verifying Flask Dashboard & API Endpoints...")
     client = app.test_client()
-    for ep in ["/", "/api/overview", "/api/coins", "/api/scanner?offline=1", "/api/strategies/leaderboard", "/api/backtest/runs", "/api/accounting/ledger", "/api/db/status"]:
+    for ep in ["/", "/api/overview", "/api/coins", "/api/scanner?offline=1", "/api/strategies/leaderboard", "/api/backtest/runs", "/api/accounting/ledger", "/api/db/status", "/api/learning/status", "/api/learning/tried_strategies", "/api/learning/portfolio_champions"]:
         resp = client.get(ep)
         assert resp.status_code == 200, f"Endpoint {ep} returned {resp.status_code}"
+    pc_resp = client.get("/api/learning/portfolio_champions").get_json()
+    assert len(pc_resp.get("champions", [])) >= 1
+    tried_resp = client.get("/api/learning/tried_strategies?limit=25").get_json()
+    assert "summary" in tried_resp and len(tried_resp.get("strategies", [])) >= 1
+    lr_st = client.get("/api/learning/status").get_json()
+    hc = lr_st["learn_state"]["hard_constraints"]
+    assert float(hc["max_margin_inr"]) == 25000.0 and float(hc["max_leverage"]) <= 12.0 and hc["coindcx_per_coin_clamped"] is True
     ov = client.get("/api/overview").get_json()
     assert ov["dry_run"] is True and ov["live_enabled"] is False
 
@@ -70,6 +77,12 @@ def main():
     s7_id = next((r["run_id"] for r in runs_resp if "SUPER_30K_115BBH_V1" in (r.get("strategy_id") or "")), None)
     s8_id = next((r["run_id"] for r in runs_resp if "MAX_POCKET_30K_V1" in (r.get("strategy_id") or "")), None)
     s9_id = next((r["run_id"] for r in runs_resp if "PROFIT_SCALE_30K_V1" in (r.get("strategy_id") or "")), None)
+    s10_id = next((r["run_id"] for r in runs_resp if "STRAT10_TIGHTSL_4SLOTS_V1" in (r.get("strategy_id") or "")), None)
+    s10v2_id = next((r["run_id"] for r in runs_resp if "STRAT10_MAXPROFIT_4SLOTS_V2" in (r.get("strategy_id") or "")), None)
+    s11_id = next((r["run_id"] for r in runs_resp if "STRAT11_COINDCX_MAXPROFIT_V1" in (r.get("strategy_id") or "")), None)
+    s11b_id = next((r["run_id"] for r in runs_resp if "STRAT11B_NOTIONALEQ_V1" in (r.get("strategy_id") or "")), None)
+    s12_id = next((r["run_id"] for r in runs_resp if "STRAT12_STRICT25K_COINDCX_V1" in (r.get("strategy_id") or "")), None)
+    s13_id = next((r["run_id"] for r in runs_resp if "STRAT13_ADX32_COINDCX_V1" in (r.get("strategy_id") or "")), None)
     for rid in (s2_id, s3_id, s4_id, s6b_id, s7_id):
         if rid:
             r_tr = client.get(f"/api/backtest/trades?run_id={rid}&page=1&page_size=25").get_json()
@@ -86,6 +99,42 @@ def main():
         assert all(10000.0 <= float(t["margin_inr"]) <= 25000.0 and float(t["leverage"]) == 12.0 for t in s9_tr["trades"])
         assert s9_row["tax_model"] == "VDA_115BBH" and float(s9_row["win_rate_pct"]) >= 61.0 and float(s9_row["profit_factor"]) >= 1.95
         assert float(s9_row["initial_capital_inr"]) == 30_000.0 and float(s9_row["final_net_profit_inr"]) >= 390_000.0
+    if s10_id:
+        s10_row = next(r for r in runs_resp if r["run_id"] == s10_id)
+        s10_tr = client.get(f"/api/backtest/trades?run_id={s10_id}&page=1&page_size=25").get_json()
+        assert all(10000.0 <= float(t["margin_inr"]) <= 25000.0 and float(t["leverage"]) == 12.0 for t in s10_tr["trades"])
+        assert s10_row["tax_model"] == "VDA_115BBH" and float(s10_row["win_rate_pct"]) >= 61.0 and float(s10_row["profit_factor"]) >= 2.30
+        assert float(s10_row["initial_capital_inr"]) == 30_000.0 and float(s10_row["final_net_profit_inr"]) >= 380_000.0
+    if s10v2_id:
+        s10v2_row = next(r for r in runs_resp if r["run_id"] == s10v2_id)
+        s10v2_tr = client.get(f"/api/backtest/trades?run_id={s10v2_id}&page=1&page_size=25").get_json()
+        assert all(10000.0 <= float(t["margin_inr"]) <= 25000.0 and float(t["leverage"]) == 12.0 for t in s10v2_tr["trades"])
+        assert s10v2_row["tax_model"] == "VDA_115BBH" and float(s10v2_row["win_rate_pct"]) >= 62.0 and float(s10v2_row["profit_factor"]) >= 2.30
+        assert float(s10v2_row["initial_capital_inr"]) == 30_000.0 and float(s10v2_row["final_net_profit_inr"]) >= 520_000.0
+    if s11_id:
+        s11_row = next(r for r in runs_resp if r["run_id"] == s11_id)
+        s11_tr = client.get(f"/api/backtest/trades?run_id={s11_id}&page=1&page_size=25").get_json()
+        assert all(10000.0 <= float(t["margin_inr"]) <= 45000.0 and 5.0 <= float(t["leverage"]) <= 12.0 for t in s11_tr["trades"])
+        assert s11_row["tax_model"] == "VDA_115BBH" and float(s11_row["win_rate_pct"]) >= 63.0 and float(s11_row["profit_factor"]) >= 2.40
+        assert float(s11_row["initial_capital_inr"]) == 30_000.0 and float(s11_row["final_net_profit_inr"]) >= 600_000.0
+    if s11b_id:
+        s11b_row = next(r for r in runs_resp if r["run_id"] == s11b_id)
+        s11b_tr = client.get(f"/api/backtest/trades?run_id={s11b_id}&page=1&page_size=25").get_json()
+        assert all(10000.0 <= float(t["margin_inr"]) <= 100000.0 and 5.0 <= float(t["leverage"]) <= 12.0 for t in s11b_tr["trades"])
+        assert s11b_row["tax_model"] == "VDA_115BBH" and float(s11b_row["win_rate_pct"]) >= 63.0 and float(s11b_row["profit_factor"]) >= 2.25
+        assert float(s11b_row["initial_capital_inr"]) == 30_000.0 and float(s11b_row["final_net_profit_inr"]) >= 750_000.0
+    if s12_id:
+        s12_row = next(r for r in runs_resp if r["run_id"] == s12_id)
+        s12_tr = client.get(f"/api/backtest/trades?run_id={s12_id}&page=1&page_size=25").get_json()
+        assert all(10000.0 <= float(t["margin_inr"]) <= 25000.0 and 5.0 <= float(t["leverage"]) <= 12.0 for t in s12_tr["trades"])
+        assert s12_row["tax_model"] == "VDA_115BBH" and float(s12_row["win_rate_pct"]) >= 63.0 and float(s12_row["profit_factor"]) >= 2.50
+        assert float(s12_row["initial_capital_inr"]) == 30_000.0 and float(s12_row["final_net_profit_inr"]) >= 425_000.0
+    if s13_id:
+        s13_row = next(r for r in runs_resp if r["run_id"] == s13_id)
+        s13_tr = client.get(f"/api/backtest/trades?run_id={s13_id}&page=1&page_size=25").get_json()
+        assert all(10000.0 <= float(t["margin_inr"]) <= 25000.0 and 5.0 <= float(t["leverage"]) <= 12.0 for t in s13_tr["trades"])
+        assert s13_row["tax_model"] == "VDA_115BBH" and float(s13_row["win_rate_pct"]) >= 65.0 and float(s13_row["profit_factor"]) >= 2.85
+        assert float(s13_row["initial_capital_inr"]) == 30_000.0 and float(s13_row["final_net_profit_inr"]) >= 460_000.0
     if s7_id:
         s7_row = next(r for r in runs_resp if r["run_id"] == s7_id)
         s7_tr = client.get(f"/api/backtest/trades?run_id={s7_id}&page=1&page_size=25").get_json()

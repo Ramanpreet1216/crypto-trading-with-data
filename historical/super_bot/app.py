@@ -10,10 +10,11 @@ from decimal import Decimal
 from datetime import datetime, date, timezone
 from flask import Flask, jsonify, request, send_file, Response
 
-from superbot.settings import BASE_DIR, WEB_DIR, HISTORICAL_DIR, ACCOUNTING_CONFIG, RISK_CONFIG
+from superbot.settings import BASE_DIR, WEB_DIR, HISTORICAL_DIR, ACCOUNTING_CONFIG, AccountingConfig, RISK_CONFIG, get_coindcx_safe_leverage
 from superbot.db import get_raw_connection, init_schema, backup_database
 from superbot.csv_ingestor import ingest_all_csvs, register_coins_from_csvs
 from superbot.optimizer import run_progressive_discovery
+from superbot.portfolio_backtest import run_super_30k_115bbh_portfolio
 from superbot.backtester import load_candles, simulate_strategy_on_df, persist_backtest_run
 from superbot.accounting import compute_period_tax_liability
 from superbot.orchestrator import superbot_app
@@ -139,18 +140,25 @@ def _get_or_sim_strategy(strategy_id: str, fixed_margin: float = 7500.0):
     srow = rows[0]
     params = json.loads(srow["params_json"])
     params_sim = dict(params)
-    # Enforce user's strict ₹7,500 max margin rule (fixed 25% of ₹30k = ₹7,500 without compounding)
-    params_sim["margin_pct"] = 0.25
+    is_s12 = strategy_id.startswith("S12_")
+    if is_s12:
+        params_sim["margin_pct"] = 1.0
+        params_sim["leverage"] = get_coindcx_safe_leverage(srow["coin_symbol"], min(12.0, float(RISK_CONFIG.max_leverage_cap)))
+        sim_margin_cap = min(25000.0, float(RISK_CONFIG.max_margin_cap_inr))
+        sim_acct = AccountingConfig(tax_model="VDA_115BBH", effective_slab_rate=0.312)
+    else:
+        params_sim["margin_pct"] = 0.25
+        sim_margin_cap = fixed_margin
+        sim_acct = ACCOUNTING_CONFIG
     df = load_candles(srow["coin_symbol"], srow["timeframe"], prefer_db=True)
     if len(df) < 220:
         return None
 
-    # Simulate with fixed ₹7,500 margin cap by overriding margin_pct on constant 30k base inside backtester wrapper
     res = simulate_strategy_on_df(
         df, srow["coin_symbol"], srow["timeframe"], params_sim,
         strategy_id=strategy_id, initial_capital_inr=30000.0,
-        acct_cfg=ACCOUNTING_CONFIG, collect_forensics=False,
-        max_margin_inr=fixed_margin,
+        acct_cfg=sim_acct, collect_forensics=False,
+        max_margin_inr=sim_margin_cap,
     )
     # Build Year, Month, Day & paginated trade list with strict <=7500 note + true pocket post-tax
     trades = res.get("trades", [])
@@ -391,6 +399,8 @@ def api_bot4_strategy_trades():
 @app.route("/api/overview")
 def api_overview():
     init_schema()
+    if superbot_app.execution.get_open_positions():
+        superbot_app.refresh_open_positions_live(check_bars=True)
     wallet = superbot_app.execution.get_paper_wallet_summary()
     open_pos = superbot_app.execution.get_open_positions()
     top_runs = _query_dicts(
@@ -413,6 +423,7 @@ def api_overview():
         },
         "wallet": wallet,
         "open_positions": open_pos,
+        "max_slots": RISK_CONFIG.max_open_positions,
         "coins_summary": coins_cnt,
         "experiments_count": exp_cnt,
         "validated_strategies": validated_cnt,
@@ -473,6 +484,18 @@ def api_paper_trades():
     risk_evts = _query_dicts("SELECT * FROM risk_events ORDER BY event_id DESC LIMIT 100")
     exec_logs = _query_dicts("SELECT * FROM execution_logs ORDER BY log_id DESC LIMIT 100")
     return jsonify({"trades": trades, "risk_events": risk_evts, "execution_logs": exec_logs})
+
+
+@app.route("/api/paper/close", methods=["POST"])
+def api_paper_close():
+    body = request.get_json(silent=True) or {}
+    position_id = str(body.get("position_id", "")).strip()
+    if not position_id:
+        return jsonify({"status": "ERROR", "message": "position_id is required"}), 400
+    closed = superbot_app.execution.close_position_manual(position_id)
+    if not closed:
+        return jsonify({"status": "ERROR", "message": "Open position not found"}), 404
+    return jsonify({"status": "CLOSED", "closed": closed})
 
 
 @app.route("/api/strategies/leaderboard")
@@ -683,6 +706,98 @@ def api_backtest_drilldown(run_id):
     })
 
 
+_POST_EXIT_CANDLE_CACHE = {}
+
+
+def _get_post_exit_arrays(coin: str, timeframe: str):
+    key = (str(coin or "").upper(), str(timeframe or "4h"))
+    if key not in _POST_EXIT_CANDLE_CACHE:
+        try:
+            from superbot.backtester import load_candles
+            import numpy as np
+            df = load_candles(key[0], key[1], prefer_db=True)
+            if df is not None and not df.empty:
+                _POST_EXIT_CANDLE_CACHE[key] = (
+                    df["timestamp"].to_numpy(dtype=np.int64),
+                    df["high"].to_numpy(dtype=np.float64),
+                    df["low"].to_numpy(dtype=np.float64),
+                )
+            else:
+                _POST_EXIT_CANDLE_CACHE[key] = None
+        except Exception:
+            _POST_EXIT_CANDLE_CACHE[key] = None
+    return _POST_EXIT_CANDLE_CACHE[key]
+
+
+def _attach_post_exit_status(row: dict) -> dict:
+    """Compute what happened in the 72h after trade exit (TP runner vs BEL protection vs SL comeback)."""
+    import numpy as np
+    arrs = _get_post_exit_arrays(row.get("coin_symbol"), row.get("timeframe"))
+    if not arrs:
+        row["post_exit"] = {"tag": "NO_DATA", "badge": "—", "tone": "gray", "detail": "No post-exit bars"}
+        return row
+    ts_a, hi_a, lo_a = arrs
+    x_ts = int(row.get("exit_ts") or 0)
+    i0 = int(np.searchsorted(ts_a, x_ts, side="right"))
+    i1 = int(np.searchsorted(ts_a, x_ts + 72 * 3_600_000, side="right"))
+    fut_h = hi_a[i0:i1]
+    fut_l = lo_a[i0:i1]
+    if len(fut_h) == 0:
+        row["post_exit"] = {"tag": "NO_DATA", "badge": "OPEN/END", "tone": "gray", "detail": "At end of dataset"}
+        return row
+
+    ep = float(row.get("entry_price") or 0.0)
+    xp = float(row.get("exit_price") or 0.0)
+    sl = float(row.get("stop_loss") or 0.0)
+    tp = float(row.get("take_profit") or 0.0)
+    side = str(row.get("side") or "LONG").upper()
+    reason = str(row.get("exit_reason") or "").upper()
+    rd = abs(ep - sl)
+
+    if "TP" in reason:
+        extra = (float(fut_h.max()) - tp) if side == "LONG" else (tp - float(fut_l.min()))
+        extra_pos = max(0.0, extra)
+        extra_pct = (extra_pos / ep * 100.0) if ep > 0 else 0.0
+        extra_r = (extra_pos / rd) if rd > 0 else 0.0
+        if extra_r >= 1.0:
+            pe = {"tag": "TP_BIG_RUNNER", "badge": f"🚀 +{extra_r:.1f}R LEFT", "tone": "purple", "detail": f"Ran +{extra_pct:.1f}% further past TP"}
+        elif extra_r >= 0.35:
+            pe = {"tag": "TP_GOOD", "badge": f"✅ +{extra_r:.1f}R EXTRA", "tone": "blue", "detail": f"Moved +{extra_pct:.1f}% more past TP"}
+        else:
+            pe = {"tag": "TP_OPTIMAL", "badge": "🎯 OPTIMAL TP", "tone": "green", "detail": f"Max +{extra_pct:.1f}% past TP (reversed)"}
+    elif "BREAKEVEN" in reason or "BEL" in reason:
+        pe = {"tag": "BEL_CHOPPY", "badge": "⚖️ BEL CHOPPY", "tone": "blue", "detail": "Stayed between Init SL & TP (72h)"}
+        for h, l in zip(fut_h, fut_l):
+            if (side == "LONG" and float(l) <= sl) or (side == "SHORT" and float(h) >= sl):
+                pe = {"tag": "BEL_SAVED_US", "badge": "🛡️ BEL SAVED US", "tone": "green", "detail": "Hit Init SL later — BEL prevented loss"}
+                break
+            if (side == "LONG" and float(h) >= tp) or (side == "SHORT" and float(l) <= tp):
+                pe = {"tag": "BEL_CUT_TP", "badge": "⚠️ CUT PROFIT→TP", "tone": "amber", "detail": "Never hit Init SL, later hit TP"}
+                break
+    else:
+        worst = xp
+        hit_tp, hit_entry = False, False
+        for h, l in zip(fut_h, fut_l):
+            hf, lf = float(h), float(l)
+            worst = min(worst, lf) if side == "LONG" else max(worst, hf)
+            if (side == "LONG" and hf >= tp) or (side == "SHORT" and lf <= tp):
+                hit_tp = True
+                break
+            if (side == "LONG" and hf >= ep) or (side == "SHORT" and lf <= ep):
+                hit_entry = True
+        overshoot = (abs(worst - xp) / ep * 100.0) if ep > 0 else 0.0
+        needed_sl = (abs(ep - worst) / ep * 100.0) if ep > 0 else 0.0
+        if hit_tp:
+            pe = {"tag": "SL_CAME_BACK_TP", "badge": "🔄 CAME BACK→TP", "tone": "amber", "detail": f"Overshot +{overshoot:.1f}% (needed {needed_sl:.1f}% SL)"}
+        elif hit_entry:
+            pe = {"tag": "SL_RECOVERED_ENTRY", "badge": "↩️ BACK TO ENTRY", "tone": "blue", "detail": f"Overshot +{overshoot:.1f}%, recovered entry"}
+        else:
+            pe = {"tag": "SL_SAVED_US", "badge": "🛡️ SL SAVED US", "tone": "green", "detail": f"Went -{overshoot:.1f}% worse past SL"}
+
+    row["post_exit"] = pe
+    return row
+
+
 @app.route("/api/backtest/trades")
 def api_backtest_trades():
     where_sql, params = _trade_where_from_args(request.args)
@@ -704,7 +819,7 @@ def api_backtest_trades():
         f"SELECT *, ROUND((exit_ts - entry_ts) / 3600000.0, 2) AS duration_hours "
         f"FROM backtest_trades WHERE {where_sql} ORDER BY entry_ts DESC LIMIT %s OFFSET %s"
     )
-    rows = [_attach_post_tax(r, tax_mode=tax_mode) for r in _query_dicts(sql, tuple(params + [page_size, offset]))]
+    rows = [_attach_post_exit_status(_attach_post_tax(r, tax_mode=tax_mode)) for r in _query_dicts(sql, tuple(params + [page_size, offset]))]
     return jsonify({
         "trades": rows,
         "tax_mode": tax_mode,
@@ -878,6 +993,44 @@ def api_evolution_logs():
     events = _query_dicts("SELECT * FROM risk_events ORDER BY event_id DESC LIMIT 100")
     wick = _query_dicts("SELECT * FROM wick_forensics ORDER BY forensic_id DESC LIMIT 100")
     return jsonify({"versions": versions, "risk_events": events, "wick_forensics": wick})
+
+
+@app.route("/api/learning/status")
+def api_learning_status():
+    return jsonify(superbot_app.get_learning_status())
+
+
+@app.route("/api/learning/trigger", methods=["POST"])
+def api_learning_trigger():
+    res = superbot_app._maybe_schedule_evolution(force=True)
+    return jsonify({"trigger": res, "state": superbot_app.get_learning_status()})
+
+
+@app.route("/api/learning/tried_strategies")
+def api_learning_tried_strategies():
+    limit = max(10, min(200, int(request.args.get("limit", 80))))
+    return jsonify(superbot_app.evolution.get_tried_strategies_report(limit=limit))
+
+
+@app.route("/api/learning/portfolio_champions")
+def api_learning_portfolio_champions():
+    champions = _query_dicts(
+        "SELECT run_id, strategy_id, run_label, timeframe, total_trades, wins, losses, breakevens, "
+        "win_rate_pct, profit_factor, max_drawdown_pct, estimated_tax_inr, final_net_profit_inr, created_at "
+        "FROM backtest_runs "
+        "WHERE initial_capital_inr=30000.0 AND tax_model='VDA_115BBH' "
+        "AND (strategy_id LIKE %s OR strategy_id LIKE %s OR strategy_id LIKE %s) "
+        "ORDER BY final_net_profit_inr DESC LIMIT 20",
+        ("PORTFOLIO_STRAT12%", "PORTFOLIO_STRAT13%", "PORTFOLIO_AUTO_CHAMPION%"),
+    )
+    return jsonify({"champions": champions})
+
+
+@app.route("/api/learning/backtest_portfolio", methods=["POST"])
+def api_learning_backtest_portfolio():
+    """Trigger immediate portfolio mistake-diagnosis & <=₹25k CoinDCX-Real Champion evolution."""
+    res = superbot_app.evolution.run_portfolio_mistake_evolution(n_candidates=3)
+    return jsonify(res)
 
 
 @app.route("/api/db/status")

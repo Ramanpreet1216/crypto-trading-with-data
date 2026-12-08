@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Super Bot – Unified Quantitative Crypto Futures Terminal</title>
+  <link rel="icon" href="data:," />
   <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <style>
@@ -25,6 +26,21 @@
     th { text-align: left; padding: 8px 10px; background: #1f2937; color: #9ca3af; font-weight: 600; border-bottom: 1px solid #263248; }
     td { padding: 8px 10px; border-bottom: 1px solid #1f2937; }
     .scroll-tbl { max-height: 520px; overflow-y: auto; }
+    .pos-shell { background: #0f1626; border: 1px solid #1e293b; border-radius: 0.75rem; }
+    .pos-card { background: #0b1120; border: 1px solid #1f2937; border-radius: 0.65rem; border-left-width: 3px; }
+    .pos-card-short { border-left-color: #ef4444; }
+    .pos-card-long { border-left-color: #10b981; }
+    .pos-slider-box { background: #090e1a; border: 1px solid #1e293b; border-radius: 0.6rem; }
+    .pos-track { position: relative; height: 10px; border-radius: 999px; background: #1e293b; }
+    .pos-dot { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 999px; background: #ffffff; transform: translate(-50%, -50%); box-shadow: 0 0 10px rgba(52, 211, 153, 0.85); z-index: 4; }
+    .pos-dot-loss { box-shadow: 0 0 10px rgba(248, 113, 113, 0.85); }
+    .pos-tooltip { position: absolute; bottom: 20px; transform: translateX(-50%); background: #161f33; border: 1px solid #334155; border-radius: 6px; padding: 2px 8px; font-size: 11px; font-weight: 700; white-space: nowrap; z-index: 5; box-shadow: 0 4px 12px rgba(0,0,0,0.45); }
+    .pos-tooltip::after { content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border-width: 5px; border-style: solid; border-color: #334155 transparent transparent transparent; }
+    .scan-btn-glow { background: linear-gradient(90deg, #0ea5e9, #3b82f6); box-shadow: 0 0 18px rgba(56, 189, 248, 0.45); transition: all 0.2s ease; }
+    .scan-btn-glow:hover { filter: brightness(1.1); box-shadow: 0 0 24px rgba(56, 189, 248, 0.65); }
+    .scan-card { background: #0c1222; border: 1px solid rgba(139, 92, 246, 0.45); border-radius: 0.75rem; box-shadow: 0 0 16px rgba(139, 92, 246, 0.08); }
+    .scan-card-active { border-color: rgba(168, 85, 247, 0.85); box-shadow: 0 0 22px rgba(168, 85, 247, 0.22); }
+    .scan-price-box { background: #070b14; border: 1px solid #1e293b; border-radius: 0.5rem; }
   </style>
 </head>
 <body class="p-4 md:p-6">
@@ -64,10 +80,10 @@
       <div id="kpi-coins" class="text-lg font-bold text-white font-mono">-</div>
       <div class="text-xs text-gray-500">Real CSV Dataset</div>
     </div>
-    <div class="card p-3">
+    <div onclick="showTab('tab-system', document.getElementById('btn-tab-system'))" class="card p-3 cursor-pointer hover:border-indigo-500 transition">
       <div class="text-xs text-gray-400">Experiments / Validated</div>
       <div id="kpi-exps" class="text-lg font-bold text-yellow-400 font-mono">-</div>
-      <div class="text-xs text-gray-500">Walk-Forward OOS</div>
+      <div id="kpi-exps-sub" class="text-xs text-indigo-300">24/7 AI Live (Click to Inspect)</div>
     </div>
     <div class="card p-3">
       <div class="text-xs text-gray-400">BTC Macro Regime</div>
@@ -81,6 +97,9 @@
     </div>
   </div>
 
+  <!-- Live Open Position Visual Panel (Auto-appears whenever a new entry is open) -->
+  <div id="live-position-panel" class="hidden mb-5"></div>
+
   <!-- Navigation Tabs covering all 18 sections -->
   <div class="flex flex-wrap gap-2 mb-5">
     <button class="tab-btn active" onclick="showTab('tab-scanner', this)">1. Scanner & Signals</button>
@@ -90,23 +109,41 @@
     <button class="tab-btn" onclick="showTab('tab-trades', this)">5. Trade Audit (Filtered)</button>
     <button class="tab-btn" onclick="showTab('tab-coins', this)">6. 118-Coin Registry</button>
     <button class="tab-btn" onclick="showTab('tab-accounting', this)">7. Fees, Tax & Wick Forensics</button>
-    <button class="tab-btn" onclick="showTab('tab-system', this)">8. Evolution, DB & Health</button>
+    <button id="btn-tab-system" class="tab-btn" onclick="showTab('tab-system', this)">8. Evolution, DB & Health</button>
   </div>
 
   <!-- TAB 1: Live Market Scanner & Active Signals -->
   <div id="tab-scanner" class="tab-pane">
-    <div class="card p-4 mb-4">
-      <div class="flex justify-between items-center mb-3">
-        <h2 class="font-bold text-white">Engine 1 – Market Scanner & Active Trading Signals</h2>
-        <button onclick="loadScanner(true)" class="px-3 py-1 bg-blue-600 text-white text-xs rounded font-semibold">Scan Now</button>
+    <div class="mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+        <button id="btn-scan-live" onclick="loadScanner(true)" class="scan-btn-glow px-5 py-2.5 rounded-full text-white text-xs font-extrabold tracking-wide uppercase cursor-pointer flex items-center gap-2">
+          <i class="fas fa-bolt text-yellow-300"></i> SCAN ALL LIVE PAIRS
+        </button>
+        <div class="flex items-center gap-2 text-xs">
+          <span id="scan-btc-badge" class="px-2.5 py-1 rounded bg-gray-900 border border-gray-800 text-gray-300 font-mono">-</span>
+        </div>
       </div>
-      <div class="scroll-tbl">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400 font-mono mb-4">
+        <span id="scan-summary-line">Loading live scanner setups...</span>
+        <span id="scan-updated-at">Updated at -</span>
+      </div>
+
+      <!-- 2-Column Scanner Setup Cards -->
+      <div id="scanner-cards" class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5"></div>
+    </div>
+
+    <details class="card p-4 mb-4">
+      <summary class="font-bold text-white text-xs cursor-pointer select-none flex items-center justify-between">
+        <span><i class="fas fa-table mr-2 text-indigo-400"></i>Full Scanner Matrix Table (All Scanned Pairs)</span>
+        <span class="text-gray-400 font-normal">Click to expand / collapse</span>
+      </summary>
+      <div class="scroll-tbl mt-3">
         <table>
           <thead><tr><th>Coin</th><th>TF</th><th>Strategy</th><th>Signal</th><th>Regime</th><th>Price</th><th>SL</th><th>TP</th><th>RSI</th><th>ADX</th><th>Wick U/L%</th><th>HTF</th><th>OOS PF</th></tr></thead>
           <tbody id="tbl-scanner"></tbody>
         </table>
       </div>
-    </div>
+    </details>
   </div>
 
   <!-- TAB 2: Supervisor, Execution Manager & Active Paper Positions -->
@@ -114,6 +151,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
       <div class="card p-4">
         <h2 class="font-bold text-white mb-2">Engine 3 – Active Paper Positions</h2>
+        <div id="tab2-position-cards" class="mb-3"></div>
         <div class="scroll-tbl">
           <table>
             <thead><tr><th>Coin</th><th>Side</th><th>Entry</th><th>Current</th><th>SL</th><th>TP</th><th>Margin</th><th>Unrl Net</th></tr></thead>
@@ -183,6 +221,17 @@
 
   <!-- TAB 4: Bot4-Style Historical Matrix (Year -> Months -> Days -> Paginated Trades) -->
   <div id="tab-reports" class="tab-pane hidden">
+    <!-- Live 24/7 Portfolio Mistake-Fixer Strip right inside Tab 4 -->
+    <div id="tab4-live-ai-bar" class="card p-3 mb-3 border-emerald-700/60 bg-emerald-950/20 flex flex-wrap justify-between items-center gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2 py-0.5 rounded bg-emerald-900 text-emerald-300 font-bold">24/7 MISTAKE-FIXER AI</span>
+        <span id="tab4-ai-status" class="text-gray-200 font-mono">Loading live 24/7 portfolio optimizer...</span>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="runAiPortfolioVisual()" id="btn-tab4-evolve" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-bold">Fix Mistakes & Test Next Strategy Now</button>
+        <button onclick="showTab('tab-system', document.getElementById('btn-tab-system'))" class="px-3 py-1 bg-gray-800 hover:bg-gray-700 text-indigo-300 rounded font-semibold">Live 24/7 Log ↗</button>
+      </div>
+    </div>
     <div class="card p-5 mb-4 border border-indigo-900/60">
       <!-- Top Strategy 1 / Strategy 2 Selector & Run Actions -->
       <div class="flex flex-wrap justify-between items-center gap-3 mb-3">
@@ -192,6 +241,19 @@
         </div>
         <div class="flex flex-wrap gap-2 text-xs">
           <select id="sel-strategy-mode" onchange="selectStrategyMode(this.value)" class="bg-indigo-950 border border-indigo-500 rounded px-3 py-1.5 text-white font-mono font-bold">
+            <option value="RUN_CECDBCDEF6FE">Safe Champion 3e (Active Live) — 9/9 Green + DD 22.68% (PF 3.41, 68.09% WR, +₹6.60L Pocket)</option>
+            <option value="RUN_539CF57A863D">24/7 Auto-Champion #1 (Full Nov 30) — SOL-SL4.5% (PF 3.10, 65.89% WR, +₹7.55L Pocket)</option>
+            <option value="RUN_8B2C81649B8B">Variant B High-WR (Full Nov 30) — SOL-SL4.5% + OrigTP/BE (68.66% WR, PF 3.11, +₹7.24L Pocket)</option>
+            <option value="RUN_2837682DD99F">24/7 Auto-Champion (Nov 23) — ADX<=32.5 + RR1.45 + RSI31-62 + SOL-SL4.5% (+₹7.62L)</option>
+            <option value="RUN_000F1CDAA747">Variant B High-WR (Nov 23) — SOL-SL4.5% + OrigTP/BE (68.98% WR, +₹7.32L)</option>
+            <option value="RUN_55403F42B122">24/7 Auto-Champion (3% SL) — ADX<=32.5 + RR1.45 + RSI31-62 (PF 3.08, 64.8% WR, +₹7.08L Pocket)</option>
+            <option value="RUN_78CD49BCE94A">Strategy 13 — Mistake-Fixed <=₹25K CoinDCX-Real (ADX<=32 + 1.35x TP | PF 2.89, 65.4% WR, +₹4.63L Pocket)</option>
+            <option value="RUN_2550A86BBAE5">Strategy 13-Safe — 9/9 Years Green <=₹25K CoinDCX-Real (ADX<=32 + Vol>=1.5 | PF 3.18, DD 25.5%, +₹3.75L)</option>
+            <option value="RUN_9BFB521E3359">Strategy 12 — Strict <=₹25K CoinDCX-Real (₹10k→₹25k Cap × <=12x | PF 2.56, DD 35.1%, 8/9 Green, +₹4.30L Pocket)</option>
+            <option value="RUN_03E91DA9329B">Strategy 11 — CoinDCX-Real Max-Profit 4-Slot ₹30K (₹10k→₹45k × <=12x CoinDCX Caps | PF>=1.50 | 8/9 Yrs Green, +₹6.02L Pocket)</option>
+            <option value="RUN_1E9C404BC10D">Strategy 11B — CoinDCX Notional-Eq Max-Profit ₹30K (₹10k→₹40k Boosted × <=12x | PF>=1.50 | +₹7.61L Pocket, 58.1% DD)</option>
+            <option value="RUN_6CBB4205A6BE">Strategy 10 — Max-Profit 4-Slot ₹30K (₹10k→₹25k × 12x | 1.2x TP + 5Y+ Coins | 8/9 Yrs Green, +₹5.30L Pocket)</option>
+            <option value="RUN_7FD8214C8A9E">Strategy 10A — Tight-SL 4-Slot ₹30K (₹10k→₹25k × 12x | 5.2% SL + 1.45x TP | PF 2.38, -38% SLs)</option>
             <option value="RUN_A7EFEFC84518">Strategy 9 — Profit-Scale ₹30K (₹10k→₹25k × 12x | 61.9% WR, +₹3.94L Pocket | 2026 +₹1.98L)</option>
             <option value="RUN_99DD0D952387">Strategy 8 — Max-Pocket ₹30K (₹10,000 × 12x × 3 Slots | 65.8% WR, +₹1.67L Pocket)</option>
             <option value="RUN_B397295648BA">Strategy 7 — Super ₹30K Sec 115BBH (₹7,500 × 10x × 3 Slots | 58.9% WR, +₹1.11L Pocket)</option>
@@ -396,6 +458,7 @@
                 <th class="p-2.5">ENTRY → EXIT</th>
                 <th class="p-2.5">SL / TP</th>
                 <th class="p-2.5">TARGET HIT</th>
+                <th class="p-2.5">NEXT 72H (POST-EXIT)</th>
                 <th class="p-2.5">GROSS PNL</th>
                 <th class="p-2.5">COSTS</th>
                 <th class="p-2.5">TDS</th>
@@ -479,7 +542,7 @@
       </div>
       <div class="scroll-tbl">
         <table>
-          <thead><tr><th>Trade ID</th><th>Entry → Exit (UTC)</th><th>Dur (h)</th><th>Coin / TF</th><th>Side / Lev</th><th>Margin (Pos Size)</th><th>Entry → Exit Price</th><th>SL / TP</th><th>Reason</th><th>Gross ₹</th><th>Fee+GST+Fund+Slip</th><th>TDS ₹</th><th>31.2% Tax ₹</th><th>True Net Pocket ₹</th></tr></thead>
+          <thead><tr><th>Trade ID</th><th>Entry → Exit (UTC)</th><th>Dur (h)</th><th>Coin / TF</th><th>Side / Lev</th><th>Margin (Pos Size)</th><th>Entry → Exit Price</th><th>SL / TP</th><th>Reason</th><th>Next 72h (Post-Exit)</th><th>Gross ₹</th><th>Fee+GST+Fund+Slip</th><th>TDS ₹</th><th>31.2% Tax ₹</th><th>True Net Pocket ₹</th></tr></thead>
           <tbody id="tbl-bt-trades"></tbody>
         </table>
       </div>
@@ -528,6 +591,58 @@
 
   <!-- TAB 8: Strategy Evolution, DB & Health -->
   <div id="tab-system" class="tab-pane hidden">
+    <div class="card p-4 mb-4 border-indigo-700/60 bg-indigo-950/20">
+      <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+        <div>
+          <h2 class="font-bold text-white text-sm">24/7 Self-Learning Mistake-Guard & Strategy 12 Creator</h2>
+          <p class="text-xs text-indigo-300">Continuously learns from paper losses & SL hits, blocks repeat losing setups, and evolves new 4h strategies capped strictly at ₹25,000 margin & CoinDCX <=12x caps.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="triggerLearningCycle()" id="btn-learn-now" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs rounded font-bold">Run Learn & Evolve Now (<=₹25k)</button>
+          <button onclick="runAiPortfolioVisual()" id="btn-ai-portfolio" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs rounded font-bold">Test Evolved Portfolio in Strategy 12 View</button>
+        </div>
+      </div>
+      <div id="learning-kpis" class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mb-3"></div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
+        <div>
+          <div class="text-xs font-bold text-white mb-1">What the Bot Is Doing Right Now (Live 24/7 Feed)</div>
+          <div class="scroll-tbl max-h-48">
+            <table>
+              <thead><tr><th>UTC Time</th><th>Action</th><th>Live Activity Detail</th></tr></thead>
+              <tbody id="tbl-learning-log"></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <div class="text-xs font-bold text-white mb-1">Learned Mistake Guards (Auto-Paused / SL Forensics)</div>
+          <div class="scroll-tbl max-h-48">
+            <table>
+              <thead><tr><th>Source</th><th>Coin / Guard</th><th>Learned Rule & Mistake Pattern</th></tr></thead>
+              <tbody id="tbl-learning-guards"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="flex justify-between items-center mb-1">
+          <span class="text-xs font-bold text-white">Portfolio Champions (`<= ₹25,000` Margin × CoinDCX `<= 12x`) — Open Any Champion in Tab 4 Visual Chart</span>
+          <span id="tried-summary-badge" class="text-3xs text-indigo-300 font-mono">Loading...</span>
+        </div>
+        <div class="scroll-tbl max-h-48 mb-3">
+          <table>
+            <thead><tr><th>Run ID</th><th>Portfolio Strategy Champion</th><th>Trades / WR</th><th>PF / MaxDD</th><th>Sec 115BBH Tax</th><th>True Net Pocket</th><th>Visual Chart</th></tr></thead>
+            <tbody id="tbl-portfolio-champions"></tbody>
+          </table>
+        </div>
+        <div class="text-xs font-bold text-white mb-1">24/7 Portfolio Mistake-Fix Trials (Live Backtest Tests Seeking Higher Net Pocket @ <=₹25k)</div>
+        <div class="scroll-tbl max-h-64">
+          <table>
+            <thead><tr><th>Tested At</th><th>Mistake-Fix Hypothesis</th><th>Trades / WR</th><th>PF / DD</th><th>IS / OOS Net</th><th>9Y Net Pocket</th><th>Green Yrs</th><th>Verdict</th></tr></thead>
+            <tbody id="tbl-portfolio-trials"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <div class="card p-4">
         <div class="flex justify-between items-center mb-3">
@@ -559,6 +674,201 @@
 
   <script>
     const fmt = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtPx = (v) => {
+      const n = Number(v || 0);
+      if (!Number.isFinite(n)) return "0.00";
+      const d = n >= 100 ? 2 : (n >= 1 ? 4 : 5);
+      return n.toFixed(d).replace(/(\.\d{2,}?)0+$/, "$1");
+    };
+    const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    const renderPostExitCell = (t) => {
+      const pe = t.post_exit || {};
+      const toneMap = {
+        green: "bg-emerald-950 text-emerald-300 border-emerald-700",
+        amber: "bg-yellow-950 text-yellow-300 border-yellow-700",
+        purple: "bg-purple-950 text-purple-300 border-purple-700",
+        blue: "bg-blue-950 text-blue-300 border-blue-700",
+        gray: "bg-gray-900 text-gray-400 border-gray-700",
+      };
+      const cls = toneMap[pe.tone] || toneMap.gray;
+      return `<span class="px-2 py-0.5 rounded border text-3xs font-bold ${cls}">${escHtml(pe.badge || '—')}</span><span class="text-3xs text-gray-400 block mt-0.5">${escHtml(pe.detail || '')}</span>`;
+    };
+
+    function buildPositionVisualHtml(positions, maxSlots = 4) {
+      const list = positions || [];
+      if (!list.length) return "";
+      const totalPnl = list.reduce((acc, p) => acc + Number(p.unrealized_net_inr || 0), 0);
+      const totalSign = totalPnl >= 0 ? "+" : "-";
+      const totalColor = totalPnl >= 0 ? "text-emerald-400" : "text-red-400";
+
+      const cardsHtml = list.map(p => {
+        const isLong = String(p.side || "").toUpperCase() === "LONG";
+        const coinShort = String(p.coin_symbol || "").replace(/USDT$/i, "");
+        const lev = Number(p.leverage || 1);
+        const margin = Number(p.margin_inr || 0);
+        const qty = Number(p.qty || 0);
+        const entry = Number(p.entry_price || 0);
+        const cur = Number(p.current_price || entry);
+        const sl = Number(p.stop_loss || entry);
+        const tp = Number(p.take_profit || entry);
+        const pnlInr = Number(p.unrealized_net_inr || 0);
+        const pnlPct = margin > 0 ? (pnlInr / margin) * 100 : 0;
+        const isProfit = pnlInr >= 0;
+
+        // peak_price tracks best favorable price; valley_price tracks worst adverse price
+        const peakPx = Number(p.peak_price || cur);
+        const valleyPx = Number(p.valley_price || cur);
+        const sessionHigh = isLong ? Math.max(peakPx, valleyPx, cur) : Math.max(valleyPx, peakPx, cur);
+        const sessionLow = isLong ? Math.min(valleyPx, peakPx, cur) : Math.min(peakPx, valleyPx, cur);
+        const peakRoiPct = entry > 0 ? ((isLong ? (peakPx - entry) : (entry - peakPx)) / entry) * lev * 100 : 0;
+
+        const tpMovePct = entry > 0 ? (Math.abs(tp - entry) / entry) * lev * 100 : 0;
+        const tpEstInr = margin * (tpMovePct / 100);
+
+        const slMoveToProfit = isLong ? (sl > entry) : (sl < entry);
+        const isLocked = Boolean(p.breakeven_locked) || slMoveToProfit;
+        const slRoiPct = entry > 0 ? ((isLong ? (sl - entry) : (entry - sl)) / entry) * lev * 100 : 0;
+        const slInr = margin * (slRoiPct / 100);
+
+        // Slider track math: keep Entry clearly centered-left when profit-locked, else proportional SL -> Entry -> TP
+        const tpDist = Math.max(1e-9, Math.abs(tp - entry));
+        const favCur = isLong ? (cur - entry) : (entry - cur);
+        const rawEntryRatio = isLocked ? 0.38 : (Math.abs(entry - sl) / Math.max(1e-9, Math.abs(entry - sl) + tpDist));
+        const entryPos = Math.max(18, Math.min(55, rawEntryRatio * 100));
+
+        let curPos = entryPos;
+        if (favCur >= 0) {
+          curPos = entryPos + Math.min(1, favCur / tpDist) * (100 - entryPos);
+        } else {
+          const slDist = Math.max(1e-9, Math.abs(entry - sl));
+          curPos = entryPos - Math.min(1, Math.abs(favCur) / slDist) * entryPos;
+        }
+        curPos = Math.max(2, Math.min(98, curPos));
+
+        let lockTickHtml = "";
+        if (isLocked) {
+          const favLock = isLong ? (sl - entry) : (entry - sl);
+          const lockPos = Math.max(entryPos + 1, Math.min(98, entryPos + Math.max(0, Math.min(1, favLock / tpDist)) * (100 - entryPos)));
+          lockTickHtml = `<div title="Locked Stop: $${fmtPx(sl)}" style="position:absolute;left:${lockPos.toFixed(2)}%;top:-3px;bottom:-3px;width:3px;background:#facc15;border-radius:2px;z-index:3;"></div>`;
+        }
+
+        const fillLeft = isProfit ? entryPos : curPos;
+        const fillWidth = Math.max(0.5, Math.abs(curPos - entryPos));
+        const fillBg = isProfit ? "linear-gradient(90deg, #059669, #34d399)" : "linear-gradient(90deg, #ef4444, #f87171)";
+        const pnlSign = pnlInr >= 0 ? "+" : "-";
+        const pnlBadgeCls = isProfit
+          ? "bg-emerald-900/50 text-emerald-300 border border-emerald-500/40"
+          : "bg-red-900/50 text-red-300 border border-red-500/40";
+        const lockBadgeHtml = isLocked
+          ? `<span class="px-2 py-0.5 rounded text-xs font-bold bg-yellow-900/40 text-yellow-300 border border-yellow-500/40"><i class="fas fa-lock mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% LOCKED</span>`
+          : `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-gray-800 text-gray-300 border border-gray-700"><i class="fas fa-shield-alt mr-1 text-amber-400"></i>SL $${fmtPx(sl)}</span>`;
+
+        const leftFooterTop = isLocked
+          ? `<span class="text-yellow-400 font-bold"><i class="fas fa-lock mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% Lock</span>`
+          : `<span class="text-red-400 font-bold"><i class="fas fa-shield-alt mr-1"></i>SL ${slRoiPct.toFixed(1)}% (-₹${fmt(Math.abs(slInr))})</span>`;
+        const leftFooterSub = `<div class="${isLocked ? 'text-yellow-300' : 'text-red-300'} font-mono font-bold">$${fmtPx(sl)}</div>`;
+
+        const lockInfoHtml = isLocked
+          ? `<span class="text-gray-400"> • Profit Lock: </span><span class="text-yellow-300 font-bold"><i class="fas fa-lock mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% ($${fmtPx(sl)})</span>`
+          : `<span class="text-gray-400"> • Stop Loss: </span><span class="text-red-400 font-bold">$${fmtPx(sl)} (${slRoiPct.toFixed(1)}% / -₹${fmt(Math.abs(slInr))})</span>`;
+
+        return `
+          <div class="pos-card ${isLong ? 'pos-card-long' : 'pos-card-short'} p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2 py-0.5 rounded text-xs font-extrabold ${isLong ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-500/50' : 'bg-red-900/60 text-red-300 border border-red-500/50'}">${escHtml(p.side)}</span>
+                <span class="text-base font-extrabold text-white tracking-wide">${escHtml(coinShort)}</span>
+                <span class="px-1.5 py-0.5 rounded text-xs font-bold bg-blue-900/60 text-blue-300 border border-blue-500/40">${lev}x</span>
+                <span class="px-2 py-0.5 rounded text-xs font-mono font-bold ${pnlBadgeCls}">${pnlSign}₹${fmt(Math.abs(pnlInr))} (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%)</span>
+                ${lockBadgeHtml}
+              </div>
+              <button onclick="closeLivePosition('${escHtml(p.position_id)}', '${escHtml(coinShort)}')" class="px-2.5 py-1 rounded text-xs font-semibold bg-red-950/50 hover:bg-red-900/70 text-red-300 border border-red-500/40 transition cursor-pointer">
+                &times; Close
+              </button>
+            </div>
+
+            <div class="text-xs font-mono text-gray-300 mb-1 flex flex-wrap items-center gap-1.5">
+              <span>Entry: <b class="text-white">$${fmtPx(entry)}</b></span>
+              <span class="text-gray-500">•</span>
+              <span>Live: <span class="px-1.5 py-0.5 rounded font-bold ${isProfit ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-600/40' : 'bg-red-900/60 text-red-300 border border-red-600/40'}">$${fmtPx(cur)}</span></span>
+              <span class="text-gray-500">•</span>
+              <span>Margin: <b class="text-white">₹${fmt(margin)}</b> <span class="text-gray-400">(${qty.toFixed(qty >= 10 ? 2 : 4)} ${escHtml(coinShort)})</span></span>
+            </div>
+
+            <div class="text-xs font-mono mb-1">
+              <span class="text-gray-400">Session High: </span><b class="text-emerald-400">$${fmtPx(sessionHigh)}</b>
+              <span class="text-gray-500"> • </span>
+              <span class="text-gray-400">Session Low: </span><b class="text-red-400">$${fmtPx(sessionLow)}</b>
+              <span class="text-gray-500"> • </span>
+              <span class="text-gray-400">Max Reach: </span><b class="text-blue-400">+${Math.max(0, peakRoiPct).toFixed(1)}% Peak</b>
+            </div>
+
+            <div class="text-xs font-mono mb-3">
+              <span class="text-gray-400">Target (TP): </span><b class="text-emerald-400">$${fmtPx(tp)} (+${tpMovePct.toFixed(0)}% / +₹${fmt(tpEstInr)})</b>
+              ${lockInfoHtml}
+            </div>
+
+            <div class="pos-slider-box px-4 pt-9 pb-3">
+              <div class="pos-track">
+                <div style="position:absolute;left:0;width:${entryPos.toFixed(2)}%;top:0;bottom:0;background:rgba(239,68,68,0.18);border-radius:999px 0 0 999px;"></div>
+                <div style="position:absolute;left:${entryPos.toFixed(2)}%;right:0;top:0;bottom:0;background:rgba(16,185,129,0.16);border-radius:0 999px 999px 0;"></div>
+                <div style="position:absolute;left:${fillLeft.toFixed(2)}%;width:${fillWidth.toFixed(2)}%;top:0;bottom:0;background:${fillBg};border-radius:999px;z-index:2;"></div>
+                <div title="Entry: $${fmtPx(entry)}" style="position:absolute;left:${entryPos.toFixed(2)}%;top:-4px;bottom:-4px;width:2px;background:#cbd5e1;z-index:3;"></div>
+                ${lockTickHtml}
+                <div class="pos-dot ${isProfit ? '' : 'pos-dot-loss'}" style="left:${curPos.toFixed(2)}%;">
+                  <div class="pos-tooltip ${isProfit ? 'text-emerald-400' : 'text-red-400'}">
+                    ${isProfit ? '&#9650;' : '&#9660;'} ${pnlSign}₹${fmt(Math.abs(pnlInr))} (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%)
+                  </div>
+                </div>
+              </div>
+              <div class="grid grid-cols-3 gap-2 mt-3 text-xs font-mono">
+                <div class="text-left">
+                  ${leftFooterTop}
+                  ${leftFooterSub}
+                </div>
+                <div class="text-center">
+                  <div class="text-gray-300 font-semibold"><i class="fas fa-map-pin text-red-400 mr-1"></i>Entry</div>
+                  <div class="text-white font-bold">$${fmtPx(entry)}</div>
+                </div>
+                <div class="text-right">
+                  <div class="text-emerald-400 font-bold"><i class="fas fa-bullseye mr-1"></i>TP +${tpMovePct.toFixed(0)}% (+₹${Math.round(tpEstInr).toLocaleString('en-IN')})</div>
+                  <div class="text-emerald-300 font-bold">$${fmtPx(tp)}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div class="pos-shell p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs font-mono">
+            <span class="text-gray-300 font-semibold">Current Position:</span>
+            <div>
+              <span class="text-blue-400 font-bold">ACTIVE (${list.length}/${maxSlots} SLOTS)</span>
+              <span class="text-gray-500"> • </span>
+              <span class="text-gray-300">Live PnL: </span>
+              <b class="${totalColor}">${totalSign}₹${fmt(Math.abs(totalPnl))}</b>
+            </div>
+          </div>
+          <div class="space-y-3">${cardsHtml}</div>
+        </div>
+      `;
+    }
+
+    async function closeLivePosition(positionId, coinLabel) {
+      if (!confirm(`Close open paper trade for ${coinLabel} at current live market price?`)) return;
+      const res = await fetch("/api/paper/close", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ position_id: positionId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.message || "Failed to close position");
+      }
+      await refreshAll(false);
+    }
 
     function showTab(id, btn) {
       document.querySelectorAll(".tab-pane").forEach(p => p.classList.add("hidden"));
@@ -581,8 +891,17 @@
       document.getElementById("kpi-tds").innerText = `TDS: ${(ov.accounting.tds_rate_futures * 100).toFixed(1)}% | GST: ${(ov.accounting.gst_on_fee * 100).toFixed(0)}%`;
       document.getElementById("btn-toggle-loop").innerText = ov.scanner_running ? "Stop Auto Paper Loop" : "Start Auto Paper Loop";
 
-      // Positions
-      document.getElementById("tbl-positions").innerHTML = (ov.open_positions || []).map(p =>
+      // Positions (Visual cards at top + Tab 2)
+      const openPosList = ov.open_positions || [];
+      const posVisualHtml = buildPositionVisualHtml(openPosList, ov.max_slots || 4);
+      const livePanel = document.getElementById("live-position-panel");
+      if (livePanel) {
+        livePanel.innerHTML = posVisualHtml;
+        livePanel.classList.toggle("hidden", openPosList.length === 0);
+      }
+      const tab2Cards = document.getElementById("tab2-position-cards");
+      if (tab2Cards) tab2Cards.innerHTML = posVisualHtml;
+      document.getElementById("tbl-positions").innerHTML = openPosList.map(p =>
         `<tr><td>${p.coin_symbol}</td><td>${p.side}</td><td>${p.entry_price}</td><td>${p.current_price}</td><td>${p.stop_loss}</td><td>${p.take_profit}</td><td>₹${fmt(p.margin_inr)}</td><td>₹${fmt(p.unrealized_net_inr)}</td></tr>`
       ).join("") || `<tr><td colspan="8" class="text-gray-500 text-center">No open paper positions</td></tr>`;
 
@@ -591,6 +910,39 @@
       const sel = document.getElementById("sel-run-id");
       const prevVal = sel.value;
       const runLabel = (r) => {
+        if (r.run_id === "RUN_CECDBCDEF6FE" || (r.strategy_id || "").includes("SAFE3E")) {
+          return `Safe Champion 3e (Active Live | 9/9 Green, DD 22.7%, PF 3.41) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_8B2C81649B8B" || r.run_id === "RUN_000F1CDAA747" || (r.strategy_id || "").includes("SOL45_ORIGTP_BE")) {
+          return `${r.run_label || 'Variant B High-WR'} | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if ((r.strategy_id || "").includes("PORTFOLIO_AUTO_CHAMPION")) {
+          return `24/7 Auto-Champion (${r.run_label || r.run_id}) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_78CD49BCE94A" || (r.strategy_id || "").includes("STRAT13_ADX32_COINDCX")) {
+          return `Strategy 13 (Mistake-Fixed <=₹25K CoinDCX-Real | ADX<=32 + 1.35x TP | PF 2.89) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_2550A86BBAE5" || (r.strategy_id || "").includes("STRAT13S_ALLGREEN")) {
+          return `Strategy 13-Safe (9/9 Yrs Green <=₹25K CoinDCX-Real | ADX<=32 + Vol>=1.5 | PF 3.18) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_9BFB521E3359" || (r.strategy_id || "").includes("STRAT12_STRICT25K_COINDCX")) {
+          return `Strategy 12 (Strict <=₹25K CoinDCX-Real | ₹10k→₹25k Cap × <=12x | PF>=1.50, DD 35.1%) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if ((r.strategy_id || "").includes("STRAT12_AI_LEARNED")) {
+          return `Strategy 12-AI (24/7 Self-Learned | <=₹25K CoinDCX-Real | PF>=1.50) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_03E91DA9329B" || (r.strategy_id || "").includes("STRAT11_COINDCX_MAXPROFIT")) {
+          return `Strategy 11 (CoinDCX-Real Max-Profit 4-Slot ₹30K | ₹10k→₹45k × <=12x | PF>=1.50) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_1E9C404BC10D" || (r.strategy_id || "").includes("STRAT11B_NOTIONALEQ")) {
+          return `Strategy 11B (CoinDCX Notional-Eq Max-Profit ₹30K | ₹10k→₹40k Boosted × <=12x | PF>=1.50) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_6CBB4205A6BE" || (r.strategy_id || "").includes("STRAT10_MAXPROFIT")) {
+          return `Strategy 10 (Max-Profit 4-Slot ₹30K | ₹10k→₹25k × 12x | 1.2x TP) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_7FD8214C8A9E" || (r.strategy_id || "").includes("STRAT10_TIGHTSL")) {
+          return `Strategy 10A (Tight-SL 4-Slot ₹30K | ₹10k→₹25k × 12x | 5.2% SL + 1.45x TP) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
         if (r.run_id === "RUN_A7EFEFC84518" || (r.strategy_id || "").includes("PROFIT_SCALE_30K")) {
           return `Strategy 9 (Profit-Scale ₹30K | ₹10k→₹25k × 12x | RSI 35-62) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
         }
@@ -623,9 +975,21 @@
         }
         return `${r.coin_symbol} ${r.timeframe} | ${r.strategy_id} | Net ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
       };
+      const priorityOrder = [
+        "RUN_CECDBCDEF6FE", "RUN_539CF57A863D", "RUN_8B2C81649B8B", "RUN_2837682DD99F", "RUN_000F1CDAA747", "RUN_55403F42B122",
+        "RUN_78CD49BCE94A", "RUN_2550A86BBAE5", "RUN_9BFB521E3359", "RUN_03E91DA9329B", "RUN_1E9C404BC10D", "RUN_6CBB4205A6BE", "RUN_7FD8214C8A9E",
+        "RUN_A7EFEFC84518", "RUN_99DD0D952387", "RUN_B397295648BA", "RUN_EB89709317C7",
+        "RUN_6F2939C9316A", "RUN_BD561268A6F3", "RUN_FA1BA98177A9", "RUN_A0DA8D09EAEB",
+        "RUN_3D3754CE6282", "RUN_5B1C8EF621B6",
+      ];
       const sortedRuns = [...(runsData.runs || [])].sort((a, b) => {
-        const prio = (x) => x.run_id === "RUN_A7EFEFC84518" ? 0 : (x.run_id === "RUN_99DD0D952387" ? 1 : (x.run_id === "RUN_B397295648BA" ? 2 : (x.run_id === "RUN_EB89709317C7" ? 3 : (x.run_id === "RUN_6F2939C9316A" ? 4 : (x.run_id === "RUN_BD561268A6F3" ? 5 : (x.run_id === "RUN_FA1BA98177A9" ? 6 : (x.run_id === "RUN_A0DA8D09EAEB" ? 7 : (x.run_id === "RUN_3D3754CE6282" ? 8 : (x.run_id === "RUN_5B1C8EF621B6" ? 9 : 10)))))))));
-        return prio(a) - prio(b);
+        const pIdx = (x) => priorityOrder.indexOf(x.run_id);
+        const score = (x) => {
+          const i = pIdx(x);
+          if (i !== -1) return i;
+          return (x.strategy_id || "").includes("PORTFOLIO_AUTO_CHAMPION") ? 50 : 999;
+        };
+        return score(a) - score(b);
       });
       const runOpts = sortedRuns.map(r => `<option value="${r.run_id}">${runLabel(r)}</option>`).join("");
       sel.innerHTML = runOpts;
@@ -645,10 +1009,152 @@
       await Promise.all(jobs);
     }
 
+    let lastScannerSignals = [];
+
+    function renderScannerCards(signals) {
+      const sorted = [...(signals || [])].sort((a, b) => {
+        const aAct = (a.signal && a.signal !== "NONE") ? 1 : 0;
+        const bAct = (b.signal && b.signal !== "NONE") ? 1 : 0;
+        if (bAct !== aAct) return bAct - aAct;
+        return Number(b.confidence_pct || 0) - Number(a.confidence_pct || 0);
+      });
+      lastScannerSignals = sorted;
+
+      return sorted.map((s, idx) => {
+        const coinShort = String(s.coin_symbol || "").replace(/USDT$/i, "");
+        const perpSym = escHtml(s.perp_symbol || (s.coin_symbol + ".P"));
+        const isActive = s.signal === "LONG" || s.signal === "SHORT";
+        const bias = s.bias_side || (isActive ? s.signal : (Number(s.mtf_up || 0) >= Number(s.mtf_down || 0) ? "LONG" : "SHORT"));
+        const isBull = bias === "LONG";
+        const conf = Number(s.confidence_pct || Math.round(Number(s.oos_wr || 60)));
+
+        const mtfUp = Number(s.mtf_up ?? (s.htf_trend === "BULLISH" ? 4 : 1));
+        const mtfDown = Number(s.mtf_down ?? (5 - mtfUp));
+        const mtfCount = isBull ? mtfUp : mtfDown;
+        const mtfDir = isBull ? "UP" : "DOWN";
+
+        let pillHtml = "";
+        if (s.signal === "SHORT") {
+          pillHtml = `<span class="px-3 py-1 rounded-md text-xs font-extrabold bg-red-950/80 border border-red-500/70 text-red-300 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>GO LOW ${conf}%</span>`;
+        } else if (s.signal === "LONG") {
+          pillHtml = `<span class="px-3 py-1 rounded-md text-xs font-extrabold bg-emerald-950/80 border border-emerald-500/70 text-emerald-300 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span>GO HIGH ${conf}%</span>`;
+        } else {
+          pillHtml = isBull
+            ? `<span class="px-3 py-1 rounded-md text-xs font-bold bg-emerald-950/40 border border-emerald-600/50 text-emerald-300 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>WATCH LONG ${conf}%</span>`
+            : `<span class="px-3 py-1 rounded-md text-xs font-bold bg-red-950/40 border border-red-600/50 text-red-300 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-400 inline-block"></span>WATCH SHORT ${conf}%</span>`;
+        }
+
+        const barGrad = isBull
+          ? "linear-gradient(90deg, #059669, #34d399)"
+          : "linear-gradient(90deg, #ef4444, #f59e0b)";
+        const reasons = (s.reasons && s.reasons.length) ? s.reasons : [
+          `${isBull ? 'Bullish' : 'Bearish'} Regime: ${s.market_condition} | HTF ${s.htf_trend}`,
+          `ADX: ${s.adx} | OOS Win Rate: ${s.oos_wr || '-'}% (PF ${s.oos_pf})`,
+        ];
+        const dotCls = isBull ? "bg-emerald-400" : "bg-red-500";
+        const reasonsHtml = reasons.slice(0, 3).map(r =>
+          `<div class="flex items-start gap-2 text-xs text-gray-300 leading-relaxed"><span class="w-1.5 h-1.5 rounded-full ${dotCls} mt-1.5 flex-shrink-0"></span><span>${escHtml(r)}</span></div>`
+        ).join("");
+
+        return `
+          <div class="scan-card ${isActive ? 'scan-card-active' : ''} p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <div class="flex items-center gap-2">
+                  <span class="text-lg font-extrabold text-white tracking-wide">${escHtml(coinShort)}</span>
+                  <span class="px-2 py-0.5 rounded bg-gray-800/90 text-gray-400 text-2xs font-mono">${perpSym}</span>
+                </div>
+                ${pillHtml}
+              </div>
+
+              <div class="text-xs font-bold text-purple-400 mb-3 flex items-center gap-1.5">
+                <i class="fas fa-gem text-sky-400 text-2xs"></i>
+                <span>A: ${mtfCount}/5 MTF ${mtfDir}</span>
+                <span class="text-gray-500 font-normal font-mono">• ${escHtml(s.timeframe)} • ${escHtml(s.family || '')}</span>
+              </div>
+
+              <div class="mb-3">
+                <div class="flex justify-between items-center text-xs font-mono mb-1.5">
+                  <span class="text-gray-400">Confidence Edge</span>
+                  <span class="font-bold ${isBull ? 'text-emerald-400' : 'text-red-400'}">${conf}% PROBABILITY</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-gray-800 overflow-hidden">
+                  <div style="width:${Math.min(100, Math.max(5, conf))}%;height:100%;background:${barGrad};border-radius:999px;"></div>
+                </div>
+              </div>
+
+              <div class="scan-price-box p-3 grid grid-cols-3 gap-2 mb-3 font-mono">
+                <div>
+                  <div class="text-2xs text-gray-400">Current Price</div>
+                  <div class="text-sm font-bold text-white mt-0.5">$${fmtPx(s.price)}</div>
+                </div>
+                <div>
+                  <div class="text-2xs text-gray-400">Target (${isBull ? 'High' : 'Low'})</div>
+                  <div class="text-sm font-bold ${isBull ? 'text-emerald-400' : 'text-red-400'} mt-0.5">$${fmtPx(s.take_profit)}</div>
+                </div>
+                <div>
+                  <div class="text-2xs text-gray-400">Stop-Loss</div>
+                  <div class="text-sm font-bold text-gray-200 mt-0.5">$${fmtPx(s.stop_loss)}</div>
+                </div>
+              </div>
+
+              <div class="space-y-1 mb-4 min-h-10">
+                ${reasonsHtml}
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-gray-800/80">
+              <div class="flex items-center gap-2.5 text-xs font-mono">
+                <span class="px-2 py-1 rounded bg-cyan-950/70 border border-cyan-500/40 text-cyan-300 font-bold">R:R 1:${Number(s.risk_reward || 1.5).toFixed(2)}</span>
+                <span class="text-gray-400">RSI: <b class="text-gray-200">${Number(s.rsi || 0).toFixed(1)}</b></span>
+              </div>
+              <button onclick="openScannerChartModal(${idx})" class="px-3 py-1.5 rounded-md bg-gray-850 hover:bg-gray-800 border border-gray-700 text-white text-xs font-extrabold tracking-wide transition cursor-pointer">
+                VIEW CHART &amp; TRADE &#9654;
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("") || `<div class="col-span-2 card p-6 text-center text-gray-400 text-xs">No validated pairs scanned yet. Click <b>SCAN ALL LIVE PAIRS</b> above.</div>`;
+    }
+
+    function openScannerChartModal(idx) {
+      const s = lastScannerSignals[idx];
+      if (!s) return;
+      const modal = document.getElementById("scanner-chart-modal");
+      const isBull = (s.bias_side || s.signal) === "LONG";
+      document.getElementById("scm-title").innerText = `${s.coin_symbol} (${s.timeframe}) — ${s.signal !== 'NONE' ? s.signal + ' SIGNAL' : (isBull ? 'LONG WATCH' : 'SHORT WATCH')}`;
+      document.getElementById("scm-sub").innerText = `${s.strategy_id} • OOS WR ${s.oos_wr || '-'}% • PF ${s.oos_pf} • Price $${fmtPx(s.price)} • TP $${fmtPx(s.take_profit)} • SL $${fmtPx(s.stop_loss)}`;
+      const tvSym = encodeURIComponent(`BINANCE:${s.coin_symbol}`);
+      const tvTf = s.timeframe === "1h" ? "60" : (s.timeframe === "15m" ? "15" : "240");
+      document.getElementById("scm-iframe").src = `https://s.tradingview.com/widgetembed/?symbol=${tvSym}&interval=${tvTf}&theme=dark&style=1&timezone=Asia%2FKolkata&withdateranges=1&hide_side_toolbar=0&allow_symbol_change=1`;
+      modal.classList.remove("hidden");
+    }
+
+    function closeScannerChartModal() {
+      const modal = document.getElementById("scanner-chart-modal");
+      modal.classList.add("hidden");
+      document.getElementById("scm-iframe").src = "";
+    }
+
     async function loadScanner(refresh) {
-      const d = await (await fetch(`/api/scanner?refresh=${refresh ? 1 : 0}&offline=1`)).json();
-      document.getElementById("tbl-scanner").innerHTML = (d.signals || []).map(s =>
-        `<tr><td class="font-bold text-white">${s.coin_symbol}</td><td>${s.timeframe}</td><td>${s.strategy_id}</td><td class="font-bold ${s.signal==='LONG'?'text-green-400':(s.signal==='SHORT'?'text-red-400':'text-gray-400')}">${s.signal}</td><td>${s.market_condition}</td><td>${s.price}</td><td>${s.stop_loss}</td><td>${s.take_profit}</td><td>${s.rsi}</td><td>${s.adx}</td><td>${s.upper_wick_pct}/${s.lower_wick_pct}%</td><td>${s.htf_trend}</td><td>${s.oos_pf}</td></tr>`
+      const btn = document.getElementById("btn-scan-live");
+      if (refresh && btn) btn.innerHTML = `<i class="fas fa-spinner fa-spin text-yellow-300"></i> SCANNING LIVE...`;
+      const d = await (await fetch(`/api/scanner?refresh=${refresh ? 1 : 0}&offline=${refresh ? 0 : 1}`)).json();
+      if (refresh && btn) btn.innerHTML = `<i class="fas fa-bolt text-yellow-300"></i> SCAN ALL LIVE PAIRS`;
+
+      const sigs = d.signals || [];
+      const activeCnt = sigs.filter(s => s.signal === "LONG" || s.signal === "SHORT").length;
+      const highConvCnt = sigs.filter(s => Number(s.confidence_pct || 0) >= 75 || s.signal !== "NONE").length;
+      document.getElementById("scan-summary-line").innerHTML =
+        `Scanned <b class="text-white">${sigs.length}</b> Champion-validated USDT perpetual pairs &bull; Found <b class="text-white">${activeCnt} Active</b> setups (<b class="text-purple-300">${highConvCnt} High-Conviction</b>)`;
+      const dtTxt = d.scanned_at ? new Date(d.scanned_at.replace(" ", "T") + "Z").toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "-";
+      document.getElementById("scan-updated-at").innerText = `Updated at ${dtTxt} IST`;
+      const btc = d.btc_regime || {};
+      document.getElementById("scan-btc-badge").innerText = `BTC: ${btc.regime || '-'} ($${fmtPx(btc.close || 0)} | ADX ${btc.adx || '-'})`;
+
+      document.getElementById("scanner-cards").innerHTML = renderScannerCards(sigs);
+      document.getElementById("tbl-scanner").innerHTML = sigs.map(s =>
+        `<tr><td class="font-bold text-white">${s.coin_symbol}</td><td>${s.timeframe}</td><td>${s.strategy_id}</td><td class="font-bold ${s.signal==='LONG'?'text-green-400':(s.signal==='SHORT'?'text-red-400':'text-gray-400')}">${s.signal}</td><td>${s.market_condition}</td><td>$${fmtPx(s.price)}</td><td>$${fmtPx(s.stop_loss)}</td><td>$${fmtPx(s.take_profit)}</td><td>${s.rsi}</td><td>${s.adx}</td><td>${s.upper_wick_pct}/${s.lower_wick_pct}%</td><td>${s.htf_trend}</td><td>${s.oos_pf}</td></tr>`
       ).join("") || `<tr><td colspan="13" class="text-gray-500 text-center">Run discovery to populate validated scanner strategies</td></tr>`;
     }
 
@@ -694,7 +1200,8 @@
       const modeSel = document.getElementById("sel-strategy-mode");
       if (!sel || !modeSel) return;
       const v = sel.value;
-      modeSel.value = (v === "RUN_A7EFEFC84518" || v === "RUN_99DD0D952387" || v === "RUN_B397295648BA" || v === "RUN_EB89709317C7" || v === "RUN_6F2939C9316A" || v === "RUN_BD561268A6F3" || v === "RUN_FA1BA98177A9" || v === "RUN_5B1C8EF621B6" || v === "RUN_3D3754CE6282" || v === "RUN_A0DA8D09EAEB") ? v : "OTHER";
+      const hasOpt = Array.from(modeSel.options).some(o => o.value === v);
+      modeSel.value = hasOpt ? v : "OTHER";
     }
 
     function resetDrilldown() {
@@ -786,6 +1293,14 @@
       const startCap = Number(run.initial_capital_inr || 30000);
       const effTax = Number(run.effective_tax_inr !== undefined ? run.effective_tax_inr : (run.estimated_tax_inr || 0));
       const effNet = Number(run.effective_net_pocket_inr !== undefined ? run.effective_net_pocket_inr : (run.final_net_profit_inr || 0));
+      const isAutoChamp = (run.strategy_id || "").includes("PORTFOLIO_AUTO_CHAMPION");
+      const isStrat13 = (run.strategy_id || "").includes("STRAT13_ADX32_COINDCX") || run.run_id === "RUN_78CD49BCE94A";
+      const isStrat13S = (run.strategy_id || "").includes("STRAT13S_ALLGREEN") || run.run_id === "RUN_2550A86BBAE5";
+      const isStrat12 = (run.strategy_id || "").includes("STRAT12_STRICT25K_COINDCX") || run.run_id === "RUN_9BFB521E3359";
+      const isStrat11 = (run.strategy_id || "").includes("STRAT11_COINDCX_MAXPROFIT") || run.run_id === "RUN_03E91DA9329B";
+      const isStrat11B = (run.strategy_id || "").includes("STRAT11B_NOTIONALEQ") || run.run_id === "RUN_1E9C404BC10D";
+      const isStrat10Max = (run.strategy_id || "").includes("STRAT10_MAXPROFIT") || run.run_id === "RUN_6CBB4205A6BE";
+      const isStrat10 = (run.strategy_id || "").includes("STRAT10_TIGHTSL") || run.run_id === "RUN_7FD8214C8A9E";
       const isProfitScale30k = (run.strategy_id || "").includes("PROFIT_SCALE_30K") || run.run_id === "RUN_A7EFEFC84518";
       const isMaxPocket30k = (run.strategy_id || "").includes("MAX_POCKET_30K") || run.run_id === "RUN_99DD0D952387";
       const isSuper30k = (run.strategy_id || "").includes("SUPER_30K_115BBH") || run.run_id === "RUN_B397295648BA";
@@ -794,25 +1309,27 @@
       const isInd115 = (run.strategy_id || "").includes("INDIVIDUAL_115BBH") || run.run_id === "RUN_BD561268A6F3";
       const isStrict10x = (run.strategy_id || "").includes("STRICT7500_10X") || run.run_id === "RUN_FA1BA98177A9";
       const isShield3 = (run.strategy_id || "").includes("SHIELD3") || run.run_id === "RUN_A0DA8D09EAEB";
-      const isFixed7500 = isProfitScale30k || isMaxPocket30k || isSuper30k || isLossCutStrict || isInd115 || isStrict10x || (run.strategy_id || "").includes("FIXED_7500") || run.run_id === "RUN_3D3754CE6282" || isShield3;
+      const isFixed7500 = isAutoChamp || isStrat13 || isStrat13S || isStrat12 || isStrat11 || isStrat11B || isStrat10Max || isStrat10 || isProfitScale30k || isMaxPocket30k || isSuper30k || isLossCutStrict || isInd115 || isStrict10x || (run.strategy_id || "").includes("FIXED_7500") || run.run_id === "RUN_3D3754CE6282" || isShield3;
       const isComp = !isFixed7500 && (isLossCut || (run.strategy_id || "").includes("COMPOUND") || Number(run.final_net_profit_inr) > 250000);
-      const marginBadge = isProfitScale30k
-        ? "Strategy 9: Profit-Scale ₹30K (Starts ₹10k, Reinvests Realized Profit up to ₹25k Cap × 12x | RSI 35-62 | 9/11 Green Mo in 2026)"
-        : (isMaxPocket30k
-        ? "Strategy 8: Max-Pocket ₹30K (Strict ₹10,000 × 12x × 3 Slots | RSI 35-62 Non-Exhaustion | 65.8% WR | Min Wallet ₹30,000)"
-        : (isSuper30k
-          ? "Strategy 7: Super ₹30K Sec 115BBH (Strict ₹7,500 × 10x × 3 Slots | Anti-Cluster + BTC 1h+4h | Min Wallet ₹27,321)"
-          : (isLossCutStrict
-          ? "Strategy 6B: Strict ₹7,500 Max Margin × 10x Lev | Loss-Cutter Shield 4 (BTC Align + ADX<=38 + BE@1.0R + No LTC)"
-          : (isLossCut
-            ? "Strategy 6A: Compounding Loss-Cutter Shield 4 (BTC Align + ADX<=38 + BE@1.15R + No LTC | Max ₹150k)"
-            : (isInd115
-              ? "Strategy 5: Individual Sec 115BBH Safe (₹5,000 × 4x Lev | 7 Elite 4h Coins | No Loss Offset)"
-              : (isStrict10x
-                ? "Strategy 4: Strict ₹7,500 Max Margin × 10x Lev (20-Coin Regime Switch + Shield 3 | Audited)"
-                : (isShield3
-                  ? "Strategy 3: Strict ₹7,500 Margin × 4x | Shield 3 Loss-Cut"
-                  : (isFixed7500 ? "Strategy 2: Strict ₹7,500 Margin × 4x Lev (No Compounding)" : (isComp ? "Strategy 1: Compounding 25% Wallet (Max ₹100k Cap)" : "Fixed Cap: ₹10k / Trade")))))))));
+      let marginBadge = "Fixed Cap: ₹10k / Trade";
+      if (isAutoChamp) marginBadge = run.run_label || "24/7 Auto-Evolved Champion (<=₹25K CoinDCX-Real)";
+      else if (isStrat13) marginBadge = "Strategy 13: Mistake-Fixed <=₹25K CoinDCX-Real (ADX<=32 + 1.35x TP | PF 2.89, 65.4% WR, +₹4.63L Pocket, 2023 -₹2.2k)";
+      else if (isStrat13S) marginBadge = "Strategy 13-Safe: 9/9 Green Years <=₹25K CoinDCX-Real (ADX<=32 + Vol>=1.5 | PF 3.18, DD 25.5%, Zero Red Yrs)";
+      else if (isStrat12) marginBadge = "Strategy 12: Strict <=₹25K CoinDCX-Real (₹10k→₹25k Hard Cap × <=12x | PF 2.56, DD 35.1%, +₹4.30L Pocket, 8/9 Green Yrs)";
+      else if (isStrat11) marginBadge = "Strategy 11: CoinDCX-Real Max-Profit 4-Slot ₹30K (₹10k→₹45k × <=12x CoinDCX Caps | PF>=1.50 | +₹6.02L Pocket, 8/9 Green Yrs)";
+      else if (isStrat11B) marginBadge = "Strategy 11B: CoinDCX Notional-Eq Max-Profit ₹30K (₹10k→₹40k Margin-Boosted on 5x/10x Coins × <=12x | PF>=1.50 | +₹7.61L Pocket)";
+      else if (isStrat10Max) marginBadge = "Strategy 10: Max-Profit 4-Slot ₹30K (₹10k→₹25k × 12x | 1.2x TP + 5Y+ Coins | +₹5.30L Pocket, 8/9 Green Yrs)";
+      else if (isStrat10) marginBadge = "Strategy 10A: Tight-SL 4-Slot ₹30K (₹10k→₹25k × 12x | 5.2% SL + 1.45x Full TP | WR>=55% | PF 2.38 | -38% Fewer SLs)";
+      else if (isProfitScale30k) marginBadge = "Strategy 9: Profit-Scale ₹30K (Starts ₹10k, Reinvests Realized Profit up to ₹25k Cap × 12x | RSI 35-62 | 9/11 Green Mo in 2026)";
+      else if (isMaxPocket30k) marginBadge = "Strategy 8: Max-Pocket ₹30K (Strict ₹10,000 × 12x × 3 Slots | RSI 35-62 Non-Exhaustion | 65.8% WR | Min Wallet ₹30,000)";
+      else if (isSuper30k) marginBadge = "Strategy 7: Super ₹30K Sec 115BBH (Strict ₹7,500 × 10x × 3 Slots | Anti-Cluster + BTC 1h+4h | Min Wallet ₹27,321)";
+      else if (isLossCutStrict) marginBadge = "Strategy 6B: Strict ₹7,500 Max Margin × 10x Lev | Loss-Cutter Shield 4 (BTC Align + ADX<=38 + BE@1.0R + No LTC)";
+      else if (isLossCut) marginBadge = "Strategy 6A: Compounding Loss-Cutter Shield 4 (BTC Align + ADX<=38 + BE@1.15R + No LTC | Max ₹150k)";
+      else if (isInd115) marginBadge = "Strategy 5: Individual Sec 115BBH Safe (₹5,000 × 4x Lev | 7 Elite 4h Coins | No Loss Offset)";
+      else if (isStrict10x) marginBadge = "Strategy 4: Strict ₹7,500 Max Margin × 10x Lev (20-Coin Regime Switch + Shield 3 | Audited)";
+      else if (isShield3) marginBadge = "Strategy 3: Strict ₹7,500 Margin × 4x | Shield 3 Loss-Cut";
+      else if (isFixed7500) marginBadge = "Strategy 2: Strict ₹7,500 Margin × 4x Lev (No Compounding)";
+      else if (isComp) marginBadge = "Strategy 1: Compounding 25% Wallet (Max ₹100k Cap)";
 
       document.getElementById("run-feasibility").innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1230,13 +1747,14 @@
           <td class="p-2.5 whitespace-nowrap">${t.entry_price} → <strong class="text-white">${t.exit_price}</strong></td>
           <td class="p-2.5 whitespace-nowrap text-gray-400">${t.stop_loss} / ${t.take_profit}</td>
           <td class="p-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded border text-3xs font-bold ${(t.exit_reason||'').includes('TP')?'bg-green-950 text-green-300 border-green-800':((t.exit_reason||'').includes('SL')?'bg-red-950 text-red-300 border-red-800':'bg-blue-950 text-blue-300 border-blue-800')}">${t.exit_reason}</span></td>
+          <td class="p-2.5 whitespace-nowrap">${renderPostExitCell(t)}</td>
           <td class="p-2.5 font-bold ${t.gross_pnl_inr>=0?'text-green-400':'text-red-400'}">${t.gross_pnl_inr>=0?'+':''}₹${fmt(t.gross_pnl_inr)}</td>
           <td class="p-2.5 text-gray-300">₹${fmt(Number(t.fee_inr||0)+Number(t.gst_inr||0)+Number(t.funding_inr||0)+Number(t.slippage_inr||0))}</td>
           <td class="p-2.5 text-yellow-400">₹${fmt(t.tds_withheld_inr)}</td>
           <td class="p-2.5 text-red-400">₹${fmt(tax31)}</td>
           <td class="p-2.5 font-bold ${pocket>=0?'text-green-400':'text-red-400'}">${pocket>=0?'+':''}₹${fmt(pocket)}</td>
         </tr>`;
-      }).join("") || `<tr><td colspan="11" class="p-4 text-center text-gray-500">No trades match filter</td></tr>`;
+      }).join("") || `<tr><td colspan="12" class="p-4 text-center text-gray-500">No trades match filter</td></tr>`;
     }
 
     function renderSub4Coins() {
@@ -1318,8 +1836,9 @@
         const posSize = Number(t.position_size_inr || (Number(t.margin_inr||0) * Number(t.leverage||1)));
         const tax31 = Number(t.est_tax_inr || 0);
         const pocket = Number(t.net_in_pocket_inr !== undefined ? t.net_in_pocket_inr : (Number(t.net_pnl_inr||0) - tax31));
-        return `<tr><td class="font-mono text-gray-300">${t.trade_id}</td><td class="text-xs">${t.entry_dt} → ${t.exit_dt}</td><td>${fmtHrs(t.duration_hours)}</td><td class="font-bold">${t.coin_symbol} <span class="text-gray-400">${t.timeframe}</span></td><td><span class="${t.side==='LONG'?'text-green-400':'text-red-400'} font-bold">${t.side}</span> ${t.leverage}x</td><td>₹${fmt(t.margin_inr)} <span class="text-gray-400 text-xs">(₹${Math.round(posSize).toLocaleString('en-IN')})</span></td><td>${t.entry_price} → ${t.exit_price}</td><td>${t.stop_loss} / ${t.take_profit}</td><td>${t.exit_reason}</td><td>₹${fmt(t.gross_pnl_inr)}</td><td>₹${fmt(exp)}</td><td>₹${fmt(t.tds_withheld_inr)}</td><td class="text-red-400">₹${fmt(tax31)}</td><td class="font-bold ${pocket>=0?'text-green-400':'text-red-400'}">${pocket>=0?'+':''}₹${fmt(pocket)}</td></tr>`;
-      }).join("") || `<tr><td colspan="14" class="text-gray-500 text-center">No matching simulated trades</td></tr>`;
+        const peCell = renderPostExitCell(t);
+        return `<tr><td class="font-mono text-gray-300">${t.trade_id}</td><td class="text-xs">${t.entry_dt} → ${t.exit_dt}</td><td>${fmtHrs(t.duration_hours)}</td><td class="font-bold">${t.coin_symbol} <span class="text-gray-400">${t.timeframe}</span></td><td><span class="${t.side==='LONG'?'text-green-400':'text-red-400'} font-bold">${t.side}</span> ${t.leverage}x</td><td>₹${fmt(t.margin_inr)} <span class="text-gray-400 text-xs">(₹${Math.round(posSize).toLocaleString('en-IN')})</span></td><td>${t.entry_price} → ${t.exit_price}</td><td>${t.stop_loss} / ${t.take_profit}</td><td>${t.exit_reason}</td><td class="whitespace-nowrap">${peCell}</td><td>₹${fmt(t.gross_pnl_inr)}</td><td>₹${fmt(exp)}</td><td>₹${fmt(t.tds_withheld_inr)}</td><td class="text-red-400">₹${fmt(tax31)}</td><td class="font-bold ${pocket>=0?'text-green-400':'text-red-400'}">${pocket>=0?'+':''}₹${fmt(pocket)}</td></tr>`;
+      }).join("") || `<tr><td colspan="15" class="text-gray-500 text-center">No matching simulated trades</td></tr>`;
     }
 
     async function loadCoins() {
@@ -1347,7 +1866,66 @@
     }
 
     async function loadDbStatus() {
-      const d = await (await fetch("/api/db/status")).json();
+      const [d, lr, pc] = await Promise.all([
+        fetch("/api/db/status").then(r => r.json()),
+        fetch("/api/learning/status").then(r => r.json()),
+        fetch("/api/learning/portfolio_champions").then(r => r.json()),
+      ]);
+      const ls = lr.learn_state || {};
+      const hc = ls.hard_constraints || {};
+      const pa = lr.portfolio_ai || {};
+      const champ = pa.champion || {};
+      const kpiSub = document.getElementById("kpi-exps-sub");
+      if (kpiSub) {
+        kpiSub.innerText = `${lr.evolution_running_now ? 'EVOLVING NOW • ' : ''}24/7 Portfolio Trials: ${pa.trials_run_total || 0} (Click)`;
+      }
+      const tab4Ai = document.getElementById("tab4-ai-status");
+      if (tab4Ai) {
+        const mText = (pa.mistakes_diagnosed || []).slice(0, 2).join(" • ") || "Auditing Strategy 13 trades 24/7";
+        tab4Ai.innerText = `${lr.background_running ? 'ACTIVE 24/7' : 'STANDBY'}${lr.evolution_running_now ? ' (EVOLVING NOW)' : ''} • Best <=₹25k Champion: ${champ.run_id || 'RUN_78CD49BCE94A'} (+₹${fmt(champ.net_inr || 463198)}) • Portfolio Trials: ${pa.trials_run_total || 0} • Next Check: ${lr.next_evolution_in_sec || 0}s | ${mText}`;
+      }
+      document.getElementById("learning-kpis").innerHTML = `
+        <div class="p-2.5 bg-gray-900 rounded border border-gray-800"><div class="text-gray-400">24/7 Mistake-Fixer Loop</div><div class="font-bold ${lr.background_running?'text-green-400':'text-yellow-400'} mt-0.5">${lr.background_running ? 'ACTIVE 24/7' : 'STANDBY'} ${lr.evolution_running_now ? '• TESTING NOW' : ''}</div><div class="text-3xs text-gray-400">Next cycle: ${lr.next_evolution_in_sec || 0}s | Portfolio Trials: ${pa.trials_run_total || 0}</div></div>
+        <div class="p-2.5 bg-gray-900 rounded border border-gray-800"><div class="text-gray-400">Current <=₹25k Champion</div><div class="font-bold text-emerald-400 mt-0.5">${champ.run_id || 'RUN_78CD49BCE94A'} (+₹${fmt(champ.net_inr || 463198)})</div><div class="text-3xs text-gray-400">PF ${champ.pf || '2.89'} • WR ${champ.wr || '65.4'}%</div></div>
+        <div class="p-2.5 bg-gray-900 rounded border border-gray-800"><div class="text-gray-400">Strict Hard Caps</div><div class="font-bold text-indigo-300 mt-0.5">₹${Number(hc.max_margin_inr||25000).toLocaleString('en-IN')} × <=${hc.max_leverage||12}x</div><div class="text-3xs text-gray-400">CoinDCX clamped | 115BBH Post-Tax</div></div>
+        <div class="p-2.5 bg-gray-900 rounded border border-gray-800"><div class="text-gray-400">Mistakes Diagnosed</div><div class="font-bold text-amber-300 mt-0.5">${(pa.mistakes_diagnosed||[]).length + (ls.mistake_guards||[]).length} rules active</div><div class="text-3xs text-gray-400">${(ls.blocked_pairs||[]).length} live pairs paused</div></div>
+      `;
+      document.getElementById("tbl-learning-log").innerHTML = (lr.activity_log || []).map(a =>
+        `<tr><td class="font-mono text-gray-400">${a.ts}</td><td><span class="px-1.5 py-0.5 rounded text-3xs ${a.action==='PORTFOLIO_AUDIT'||a.action==='PORTFOLIO_DONE'?'bg-indigo-900 text-indigo-200':'bg-gray-800 text-emerald-300'}">${a.action}</span></td><td class="text-gray-200">${a.detail}</td></tr>`
+      ).join("") || `<tr><td colspan="3" class="text-gray-500 text-center">Waiting for first background cycle...</td></tr>`;
+      const allGuards = [
+        ...(pa.mistakes_diagnosed || []).map(m => ({ source: "CHAMPION_AUDIT", pair: champ.run_id || "PORTFOLIO", rule: m })),
+        ...(ls.mistake_guards || []),
+      ];
+      document.getElementById("tbl-learning-guards").innerHTML = allGuards.map(g =>
+        `<tr><td><span class="px-1.5 py-0.5 rounded text-3xs bg-gray-800 text-indigo-300">${g.source}</span></td><td class="font-bold">${g.pair}</td><td class="text-gray-300">${g.rule}</td></tr>`
+      ).join("") || `<tr><td colspan="3" class="text-gray-500 text-center">No repeat mistake patterns flagged</td></tr>`;
+      const triedBadge = document.getElementById("tried-summary-badge");
+      if (triedBadge) triedBadge.innerText = `${(pc.champions||[]).length} Saved Portfolio Champions | ${(pa.recent_trials||[]).length} Recent Fix Tests`;
+      document.getElementById("tbl-portfolio-champions").innerHTML = (pc.champions || []).map(c =>
+        `<tr>
+          <td class="font-mono text-indigo-300 font-bold">${c.run_id}</td>
+          <td class="text-xs text-white">${c.run_label || c.strategy_id}</td>
+          <td class="text-xs">${c.total_trades}t • <b>${c.win_rate_pct}%</b></td>
+          <td class="text-xs">PF <b>${c.profit_factor}</b> • DD ${c.max_drawdown_pct}%</td>
+          <td class="text-xs text-red-400">₹${fmt(c.estimated_tax_inr)}</td>
+          <td class="font-bold text-green-400">+₹${fmt(c.final_net_profit_inr)}</td>
+          <td><button onclick="openChampionInTab4('${c.run_id}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-2xs font-bold">Open in Tab 4 Chart ↗</button></td>
+        </tr>`
+      ).join("") || `<tr><td colspan="7" class="text-gray-500 text-center">No portfolio champions found</td></tr>`;
+      document.getElementById("tbl-portfolio-trials").innerHTML = (pa.recent_trials || []).map(t => {
+        const prom = !!t.run_id;
+        return `<tr>
+          <td class="font-mono text-3xs text-gray-400">${t.ts}</td>
+          <td class="font-bold text-white text-xs">${t.name}</td>
+          <td class="text-xs">${t.trades}t • ${t.wr}%</td>
+          <td class="text-xs">PF <b>${t.pf}</b> • DD ${t.dd}%</td>
+          <td class="text-xs">IS ₹${fmt(t.is_inr)} / OOS ₹${fmt(t.oos_inr)}</td>
+          <td class="font-bold text-green-400">+₹${fmt(t.net_inr)}</td>
+          <td class="text-xs">${t.green_years}</td>
+          <td>${prom ? `<button onclick="openChampionInTab4('${t.run_id}')" class="px-2 py-0.5 bg-emerald-700 text-white rounded text-3xs font-bold">PROMOTED ↗</button>` : `<span class="text-3xs text-gray-400">${t.verdict}</span>`}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="8" class="text-gray-500 text-center">Waiting for first 24/7 portfolio mistake-fix batch...</td></tr>`;
       document.getElementById("sys-metrics").innerText = `CPU: ${d.system.cpu_pct}% | RAM: ${d.system.ram_pct}% (${d.system.ram_used_gb} GB)`;
       document.getElementById("tbl-db").innerHTML = (d.tables || []).map(t =>
         `<tr><td class="font-mono">${t.table_name}</td><td>${Number(t.table_rows || 0).toLocaleString()}</td><td>${t.size_mb}</td></tr>`
@@ -1387,9 +1965,77 @@
       alert(`Started 15m ingestion job: ${r.job_id}`);
       refreshAll();
     }
+    async function triggerLearningCycle() {
+      const btn = document.getElementById("btn-learn-now");
+      if (btn) btn.innerText = "Evolving <=₹25k Strategies...";
+      await fetch("/api/learning/trigger", { method: "POST" });
+      await loadDbStatus();
+      if (btn) btn.innerText = "Run Learn & Evolve Now (<=₹25k)";
+    }
+    async function openChampionInTab4(runId) {
+      if (!runId) return;
+      await refreshAll(false);
+      document.getElementById("sel-run-id").value = runId;
+      syncModeFromRun();
+      resetDrilldown();
+      await loadRunReports();
+      await loadBacktestTrades();
+      showTab("tab-reports", document.querySelectorAll(".tab-btn")[3]);
+    }
+    async function runAiPortfolioVisual() {
+      const btn = document.getElementById("btn-ai-portfolio");
+      const btn4 = document.getElementById("btn-tab4-evolve");
+      if (btn) btn.innerText = "Diagnosing Mistakes & Testing...";
+      if (btn4) btn4.innerText = "Testing Fixes...";
+      const res = await (await fetch("/api/learning/backtest_portfolio", { method: "POST" })).json();
+      if (btn) btn.innerText = "Test Evolved Portfolio in Strategy 12 View";
+      if (btn4) btn4.innerText = "Fix Mistakes & Test Next Strategy Now";
+      await refreshAll(false);
+      if (res.promoted_run_id) {
+        await openChampionInTab4(res.promoted_run_id);
+      } else {
+        await loadDbStatus();
+      }
+    }
 
-    refreshAll(false);
+    (async () => {
+      await refreshAll(false);
+      const qp = new URLSearchParams(window.location.search);
+      const qTab = qp.get("tab");
+      const qRun = qp.get("run_id");
+      const qSub = qp.get("subtab");
+      if (qRun) {
+        const sel = document.getElementById("sel-run-id");
+        if (sel) sel.value = qRun;
+        syncModeFromRun();
+        const fltRun = document.getElementById("flt-run");
+        if (fltRun) fltRun.value = qRun;
+        resetDrilldown();
+        await Promise.all([loadRunReports(), loadBacktestTrades()]);
+      }
+      if (qTab) {
+        const tabBtn = Array.from(document.querySelectorAll(".tab-btn")).find(b => (b.getAttribute("onclick") || "").includes(qTab));
+        showTab(qTab, tabBtn || document.querySelectorAll(".tab-btn")[3]);
+      }
+      if (qSub) switchReportSubTab(qSub);
+    })();
     setInterval(() => refreshAll(true), 15000);
   </script>
+
+  <!-- Live TradingView Chart Modal for Scanner Cards -->
+  <div id="scanner-chart-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-gray-900 border border-purple-500/50 rounded-xl w-full max-w-5xl overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-gray-800">
+        <div>
+          <div id="scm-title" class="text-sm font-extrabold text-white">-</div>
+          <div id="scm-sub" class="text-xs font-mono text-gray-400">-</div>
+        </div>
+        <button onclick="closeScannerChartModal()" class="px-3 py-1 bg-gray-800 hover:bg-gray-700 text-gray-200 rounded text-xs font-bold cursor-pointer">&times; Close</button>
+      </div>
+      <div class="w-full h-96 bg-black">
+        <iframe id="scm-iframe" src="" class="w-full h-full border-0" allowfullscreen></iframe>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

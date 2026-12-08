@@ -59,8 +59,8 @@ class AccountingConfig:
 class RiskConfig:
     dry_run: bool = os.getenv("DRY_RUN", "True").strip().lower() in ("1", "true", "yes")
     live_trading_explicit_approval: bool = False
-    max_open_positions: int = int(os.getenv("MAX_OPEN_POSITIONS", "3"))
-    max_same_direction: int = int(os.getenv("MAX_SAME_DIRECTION", "3"))
+    max_open_positions: int = int(os.getenv("MAX_OPEN_POSITIONS", "4"))
+    max_same_direction: int = int(os.getenv("MAX_SAME_DIRECTION", "4"))
     max_entries_per_cycle: int = int(os.getenv("MAX_ENTRIES_PER_CYCLE", "2"))
     max_portfolio_exposure_pct: float = float(os.getenv("MAX_EXPOSURE_PCT", "1.0"))
     max_daily_loss_pct: float = float(os.getenv("MAX_DAILY_LOSS_PCT", "0.30"))
@@ -69,6 +69,11 @@ class RiskConfig:
     paper_starting_capital_inr: float = float(os.getenv("PAPER_STARTING_CAPITAL_INR", "80000.0"))
     base_margin_inr: float = float(os.getenv("BASE_MARGIN_INR", "25000.0"))
     max_margin_cap_inr: float = float(os.getenv("MAX_MARGIN_CAP_INR", "25000.0"))
+    sl_cap_pct: float = float(os.getenv("SL_CAP_PCT", "0.06"))
+    rr_boost: float = float(os.getenv("RR_BOOST", "1.45"))
+    adx_max_cap: float = float(os.getenv("ADX_MAX_CAP", "32.5"))
+    rsi_short_floor: float = float(os.getenv("RSI_SHORT_FLOOR", "33.0"))
+    rsi_long_ceil: float = float(os.getenv("RSI_LONG_CEIL", "64.0"))
     min_risk_reward: float = float(os.getenv("MIN_RISK_REWARD", "1.5"))
     max_risk_per_trade_pct: float = float(os.getenv("MAX_RISK_PER_TRADE_PCT", "0.30"))
 
@@ -76,6 +81,38 @@ class RiskConfig:
 DB_CONFIG = DatabaseConfig()
 ACCOUNTING_CONFIG = AccountingConfig()
 RISK_CONFIG = RiskConfig()
+
+# Verified live via CoinDCX Derivatives Instrument API (INR Futures).
+# SOL/TAO cap at 5x and AAVE/DOGE/FET/ADA cap at 10x; ETH/BTC/UNI allow 20x and LTC allows 25x.
+COINDCX_MAX_LEVERAGE_BY_COIN = {
+    "BTCUSDT": 20.0,
+    "ETHUSDT": 20.0,
+    "UNIUSDT": 20.0,
+    "LTCUSDT": 25.0,
+    "AAVEUSDT": 10.0,
+    "DOGEUSDT": 10.0,
+    "FETUSDT": 10.0,
+    "ADAUSDT": 10.0,
+    "SOLUSDT": 5.0,
+    "TAOUSDT": 5.0,
+}
+
+
+def get_coindcx_safe_leverage(symbol: str, requested_lev: float) -> float:
+    """Clamp requested leverage to CoinDCX INR Futures per-coin max limit."""
+    coin_cap = COINDCX_MAX_LEVERAGE_BY_COIN.get(symbol, 10.0)
+    return float(min(float(requested_lev), float(coin_cap)))
+
+
+# Per-coin minimum SL cushion to prevent fake-wick stop-outs on spiky pairs (e.g. SOLUSDT 4.5%)
+COIN_MIN_SL_PCT = {
+    "SOLUSDT": float(os.getenv("SOL_MIN_SL_PCT", "0.045")),
+}
+
+
+def get_coin_min_sl_pct(symbol: str) -> float:
+    """Return minimum SL percentage floor for coins prone to normal wicks."""
+    return float(COIN_MIN_SL_PCT.get(str(symbol or "").upper(), 0.0))
 
 EXCLUDED_SYMBOLS = {
     "USDTUSDT", "USDCUSDT", "FDUSDUSDT", "TUSDUSDT", "BUSDUSDT", "DAIUSDT",

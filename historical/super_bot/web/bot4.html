@@ -314,7 +314,7 @@
         document.getElementById("kpi-best-sub").innerText = `${strictRun.run_id} (${strictRun.total_trades}t • PF ${strictRun.profit_factor})`;
       }
 
-      const priority = ["RUN_A7EFEFC84518", "RUN_99DD0D952387", "RUN_B397295648BA", "RUN_EB89709317C7", "RUN_6F2939C9316A", "RUN_BD561268A6F3", "RUN_FA1BA98177A9", "RUN_A0DA8D09EAEB", "RUN_3D3754CE6282", "RUN_5B1C8EF621B6"];
+      const priority = ["RUN_78CD49BCE94A", "RUN_2550A86BBAE5", "RUN_9BFB521E3359", "RUN_03E91DA9329B", "RUN_1E9C404BC10D", "RUN_6CBB4205A6BE", "RUN_7FD8214C8A9E", "RUN_A7EFEFC84518", "RUN_99DD0D952387", "RUN_B397295648BA", "RUN_EB89709317C7", "RUN_6F2939C9316A", "RUN_BD561268A6F3", "RUN_FA1BA98177A9", "RUN_A0DA8D09EAEB", "RUN_3D3754CE6282", "RUN_5B1C8EF621B6"];
       const picked = priority.map(id => runs.find(r => r.run_id === id)).filter(Boolean);
       document.getElementById("portfolio-cards").innerHTML = picked.map(r => `
         <div onclick="openInspector('${r.run_id}')" class="p-3 bg-gray-850 hover:bg-gray-800 border border-gray-750 rounded-lg cursor-pointer transition">

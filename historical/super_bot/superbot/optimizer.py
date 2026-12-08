@@ -15,7 +15,7 @@ from typing import Dict, Any, List, Optional
 import optuna
 import psutil
 
-from superbot.settings import ACCOUNTING_CONFIG
+from superbot.settings import ACCOUNTING_CONFIG, AccountingConfig, RISK_CONFIG, get_coindcx_safe_leverage
 from superbot.db import get_raw_connection
 from superbot.indicators import compute_full_indicators
 from superbot.backtester import load_candles, simulate_strategy_on_df, persist_backtest_run
@@ -356,6 +356,224 @@ def run_progressive_discovery(
         "batch_id": batch_id,
         "experiments_evaluated": completed,
         "validated_strategies": validated_count,
+    }
+
+
+def _fetch_fresh_4h_candles(coin: str, limit: int = 200) -> Optional[Any]:
+    """Pull recent closed 4h candles from Binance public API; fallback silently to local data."""
+    try:
+        import requests
+        import pandas as pd
+        r = requests.get(
+            "https://api.binance.com/api/v3/klines",
+            params={"symbol": coin, "interval": "4h", "limit": limit},
+            timeout=4.0,
+        )
+        if r.status_code == 200:
+            raw = r.json()
+            if isinstance(raw, list) and len(raw) >= 50:
+                return pd.DataFrame([
+                    {
+                        "timestamp": int(c[0]),
+                        "datetime": datetime.fromtimestamp(c[0] / 1000.0, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                        "open": float(c[1]),
+                        "high": float(c[2]),
+                        "low": float(c[3]),
+                        "close": float(c[4]),
+                        "volume": float(c[5]),
+                    }
+                    for c in raw[:-1]
+                ])
+    except Exception:
+        pass
+    return None
+
+
+def run_strategy12_evolution(
+    coins: List[str],
+    timeframe: str = "4h",
+    n_trials_per_coin: int = 20,
+    job_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    24/7 Self-Learning Bayesian Optimizer strictly enforcing Strategy 12 constraints:
+    - Hard margin cap <= ₹25,000 per trade
+    - Per-coin CoinDCX max leverage clamp <= 12x
+    - Sec 115BBH tax model (31.2% tax on every winning trade, no loss offset)
+    - Promotes only if OOS WR >= 52%, PF >= 1.50, and post-115BBH Net Profit > 0.
+    """
+    import pandas as pd
+    vda_cfg = AccountingConfig(tax_model="VDA_115BBH", effective_slab_rate=0.312)
+    hard_margin = min(25000.0, float(RISK_CONFIG.max_margin_cap_inr))
+    batch_id = f"S12_EVO_{uuid.uuid4().hex[:8]}"
+    job_key = job_id or f"JOB_{batch_id}"
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    evaluated = 0
+    promoted = []
+
+    conn = get_raw_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO background_jobs (job_id, job_type, status, total_items, processed_items, pause_requested, started_at, updated_at)
+                VALUES (%s, 'S12_SELF_LEARNING', 'RUNNING', %s, 0, 0, %s, %s)
+                ON DUPLICATE KEY UPDATE status='RUNNING', updated_at=%s
+                """,
+                (job_key, len(coins) * n_trials_per_coin, now_str, now_str, now_str),
+            )
+            cur.execute("SELECT coin_symbol, timeframe, param_hash FROM optimization_experiments WHERE split_type='IN_SAMPLE'")
+            seen = {(r[0], r[1], r[2]) for r in cur.fetchall()}
+        conn.commit()
+
+        for coin in coins:
+            _throttle_if_busy()
+            df = load_candles(coin, timeframe, prefer_db=True)
+            fresh = _fetch_fresh_4h_candles(coin, limit=250)
+            if fresh is not None and len(fresh) > 0 and len(df) > 0:
+                df = (
+                    pd.concat([df, fresh], ignore_index=True)
+                    .drop_duplicates(subset=["timestamp"], keep="last")
+                    .sort_values("timestamp")
+                    .reset_index(drop=True)
+                )
+            if len(df) < 500:
+                continue
+
+            lev = get_coindcx_safe_leverage(coin, min(12.0, float(RISK_CONFIG.max_leverage_cap)))
+            split_idx = int(len(df) * 0.70)
+            is_df = df.iloc[:split_idx].reset_index(drop=True)
+            oos_df = df.iloc[max(0, split_idx - 210):].reset_index(drop=True)
+            if len(is_df) < 300 or len(oos_df) < 250:
+                continue
+
+            ind_cache: Dict[Any, Any] = {}
+
+            def _get_ind(tag: str, src_df, p: Dict[str, Any]):
+                key = (tag, int(p.get("ema_fast", 9)), int(p.get("ema_mid", 21)), int(p.get("ema_slow", 50)), int(p.get("ema_trend", 200)), int(p.get("rsi_period", 14)))
+                if key not in ind_cache:
+                    ind_cache[key] = compute_full_indicators(
+                        src_df, ema_fast=key[1], ema_mid=key[2], ema_slow=key[3], ema_trend=key[4], rsi_period=key[5]
+                    )
+                return ind_cache[key]
+
+            pending = []
+            is_winners = []
+
+            def objective(trial: optuna.Trial) -> float:
+                nonlocal evaluated
+                _throttle_if_busy()
+                p = {
+                    "family": trial.suggest_categorical("family", ["DONCHIAN_BREAKOUT", "EMA_RSI_PULLBACK", "MEAN_REVERSION_RSI"]),
+                    "side_mode": trial.suggest_categorical("side_mode", ["BOTH", "LONG_ONLY", "SHORT_ONLY"]),
+                    "ema_fast": trial.suggest_categorical("ema_fast", [8, 9, 12]),
+                    "ema_mid": trial.suggest_categorical("ema_mid", [21, 26]),
+                    "ema_slow": trial.suggest_categorical("ema_slow", [50, 55]),
+                    "ema_trend": 200,
+                    "rsi_period": 14,
+                    "rsi_long_min": trial.suggest_int("rsi_long_min", 36, 50),
+                    "rsi_long_max": trial.suggest_int("rsi_long_max", 52, 62),
+                    "rsi_short_min": trial.suggest_int("rsi_short_min", 35, 48),
+                    "rsi_short_max": trial.suggest_int("rsi_short_max", 49, 64),
+                    "min_adx": trial.suggest_float("min_adx", 18.0, 26.0, step=2.0),
+                    "min_vol_ratio": trial.suggest_float("min_vol_ratio", 1.0, 1.6, step=0.2),
+                    "max_wick_ratio": trial.suggest_float("max_wick_ratio", 0.30, 0.60, step=0.10),
+                    "use_ema200": True,
+                    "use_macd_confirm": trial.suggest_categorical("use_macd_confirm", [True, False]),
+                    "shield3_filter": trial.suggest_categorical("shield3_filter", [True, False]),
+                    "sl_mode": "ATR",
+                    "atr_sl_mult": trial.suggest_float("atr_sl_mult", 1.5, 2.5, step=0.5),
+                    "sl_pct": 0.02,
+                    "rr_ratio": trial.suggest_float("rr_ratio", 1.8, 3.0, step=0.3),
+                    "be_trigger_r": trial.suggest_categorical("be_trigger_r", [0.8, 1.0, 1.2]),
+                    "trail_atr_mult": trial.suggest_categorical("trail_atr_mult", [0.0, 2.0]),
+                    "margin_pct": 1.0,
+                    "leverage": lev,
+                    "cooldown_bars": 2,
+                }
+                ph = hash_params(p)
+                if (coin, timeframe, ph) in seen:
+                    return -50.0
+                seen.add((coin, timeframe, ph))
+                evaluated += 1
+                sid = f"S12_{coin}_{timeframe}_{ph[:8]}".upper()
+                res = simulate_strategy_on_df(
+                    is_df, coin, timeframe, p, strategy_id=sid, initial_capital_inr=30000.0,
+                    acct_cfg=vda_cfg, collect_forensics=False,
+                    precomputed_ind=_get_ind("IS", is_df, p), max_margin_inr=hard_margin,
+                )
+                m = res["metrics"]
+                ok = (
+                    m["total_trades"] >= 12
+                    and m["final_net_profit_inr"] > 0
+                    and m["profit_factor"] >= 1.35
+                    and m["win_rate_pct"] >= 50.0
+                    and m["max_drawdown_pct"] < 40.0
+                )
+                pending.append({
+                    "strategy_id": sid, "name": f"S12_{coin}_{timeframe}_{p['family']}_{ph[:6]}",
+                    "coin": coin, "timeframe": timeframe, "params": p, "param_hash": ph,
+                    "split_type": "IN_SAMPLE", "m": m, "wf_pass": ok,
+                })
+                if ok:
+                    is_winners.append((sid, p, ph, m))
+                return float(m["composite_score"])
+
+            study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=int(time.time()) % 100000))
+            study.optimize(objective, n_trials=n_trials_per_coin, show_progress_bar=False)
+
+            is_winners.sort(key=lambda x: x[3]["composite_score"], reverse=True)
+            for sid, params, ph, _ in is_winners[:10]:
+                oos_res = simulate_strategy_on_df(
+                    oos_df, coin, timeframe, params, strategy_id=sid, initial_capital_inr=30000.0,
+                    acct_cfg=vda_cfg, collect_forensics=False,
+                    precomputed_ind=_get_ind("OOS", oos_df, params), max_margin_inr=hard_margin,
+                )
+                oos_m = oos_res["metrics"]
+                oos_pass = (
+                    oos_m["total_trades"] >= 8
+                    and oos_m["final_net_profit_inr"] > 0
+                    and oos_m["profit_factor"] >= 1.50
+                    and oos_m["win_rate_pct"] >= 52.0
+                    and oos_m["max_drawdown_pct"] < 35.0
+                )
+                pending.append({
+                    "strategy_id": sid, "name": f"S12_{coin}_{timeframe}_{params['family']}_{ph[:6]}",
+                    "coin": coin, "timeframe": timeframe, "params": params, "param_hash": ph,
+                    "split_type": "OUT_OF_SAMPLE", "m": oos_m, "wf_pass": oos_pass,
+                })
+                if oos_pass:
+                    promoted.append({
+                        "coin": coin, "strategy_id": sid, "leverage": lev, "max_margin_inr": hard_margin,
+                        "oos_wr": round(float(oos_m["win_rate_pct"]), 2),
+                        "oos_pf": round(float(oos_m["profit_factor"]), 2),
+                        "oos_net_inr": round(float(oos_m["final_net_profit_inr"]), 2),
+                    })
+
+            if pending:
+                _record_experiment_batch(conn, batch_id, pending)
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE background_jobs SET processed_items=%s, last_checkpoint=%s, updated_at=%s WHERE job_id=%s",
+                    (evaluated, f"S12_{coin}_{timeframe}", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), job_key),
+                )
+            conn.commit()
+
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE background_jobs SET status='COMPLETED', processed_items=%s, updated_at=%s WHERE job_id=%s",
+                (evaluated, datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), job_key),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "status": "COMPLETED",
+        "batch_id": batch_id,
+        "evaluated": evaluated,
+        "promoted_count": len(promoted),
+        "promoted": promoted[:10],
     }
 
 

@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Tuple
 
-from superbot.settings import RISK_CONFIG, ACCOUNTING_CONFIG
+from superbot.settings import RISK_CONFIG, ACCOUNTING_CONFIG, get_coindcx_safe_leverage
 from superbot.db import get_raw_connection
 from superbot.accounting import compute_trade_costs
 
@@ -59,6 +59,14 @@ class IndependentSupervisor:
                     msg = f"VETO: {coin} is blacklisted ({reason})."
                     self._log_risk_event(mode, "WARNING", coin, "VETO_BLACKLISTED_COIN", msg, {"reason": reason})
                     return False, msg, {}
+                cur.execute("SELECT details_json FROM bot_health WHERE component='SELF_LEARNING_AI'")
+                sl_row = cur.fetchone()
+                if sl_row and sl_row[0]:
+                    sl_state = json.loads(sl_row[0])
+                    if f"{coin}:{side}" in sl_state.get("blocked_pairs", []):
+                        msg = f"VETO: 24/7 Mistake-Guard paused {coin} {side} (consecutive losses; awaiting <=₹25k re-evolution)."
+                        self._log_risk_event(mode, "WARNING", coin, "VETO_MISTAKE_GUARD", msg, {"pair": f"{coin}:{side}"})
+                        return False, msg, {}
         finally:
             conn.close()
 
@@ -124,20 +132,21 @@ class IndependentSupervisor:
         tp_dist_pct = abs(tp_px - entry_px) / max(1e-12, entry_px)
         rr = tp_dist_pct / max(1e-12, sl_dist_pct)
 
-        if sl_dist_pct < 0.005 or sl_dist_pct > 0.06:
-            return False, f"VETO: Stop-loss distance ({sl_dist_pct*100:.2f}%) outside safe [0.5%, 6.0%] band.", {}
+        if sl_dist_pct < 0.005 or sl_dist_pct > (RISK_CONFIG.sl_cap_pct + 0.001):
+            return False, f"VETO: Stop-loss distance ({sl_dist_pct*100:.2f}%) outside safe [0.5%, {RISK_CONFIG.sl_cap_pct*100:.1f}%] band.", {}
         if rr < RISK_CONFIG.min_risk_reward:
             return False, f"VETO: R:R {rr:.2f} below minimum {RISK_CONFIG.min_risk_reward:.2f}.", {}
 
-        # 7. Strategy 9 Margin & Leverage Sizing (₹10k base -> ₹25k profit-scaled cap @ 12x, 3 slots)
-        lev = min(RISK_CONFIG.default_leverage, RISK_CONFIG.max_leverage_cap)
+        # 7. Strategy 12 Hard Cap (<=₹25,000 margin) & Real CoinDCX Per-Coin Safe Leverage Sizing
+        lev = get_coindcx_safe_leverage(coin, min(RISK_CONFIG.default_leverage, RISK_CONFIG.max_leverage_cap))
         deployed_margin = sum(float(p["margin_inr"]) for p in open_positions)
         max_exposure = total_wallet_inr * RISK_CONFIG.max_portfolio_exposure_pct
+        hard_cap = min(25000.0, float(RISK_CONFIG.max_margin_cap_inr))
         target_margin = min(
-            RISK_CONFIG.max_margin_cap_inr,
-            max(RISK_CONFIG.base_margin_inr, round((total_wallet_inr / max(1, RISK_CONFIG.max_open_positions)) / 500.0) * 500.0),
+            hard_cap,
+            max(min(hard_cap, RISK_CONFIG.base_margin_inr), round((total_wallet_inr / max(1, RISK_CONFIG.max_open_positions)) / 500.0) * 500.0),
         )
-        margin_inr = round(min(target_margin, max(0.0, max_exposure - deployed_margin), available_margin_inr), 2)
+        margin_inr = round(min(25000.0, target_margin, max(0.0, max_exposure - deployed_margin), available_margin_inr), 2)
 
         if margin_inr < 5000.0:
             return False, f"VETO: Available Strategy-9 margin (₹{margin_inr:.2f}) below ₹5,000 minimum.", {}

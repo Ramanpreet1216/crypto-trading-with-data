@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 
 from superbot.db import get_raw_connection
+from superbot.settings import RISK_CONFIG, get_coin_min_sl_pct
 from superbot.indicators import compute_full_indicators
 from superbot.backtester import load_candles
 
@@ -56,6 +57,60 @@ class IntelligentScanner:
             df = df.iloc[-limit:].reset_index(drop=True)
         return df
 
+    def fetch_live_ticker_prices(self, symbols: List[str]) -> Dict[str, float]:
+        """Fetch real-time mark/last prices for active symbols from Binance Futures (fallback Spot)."""
+        wanted = {s.upper() for s in symbols if s}
+        if not wanted:
+            return {}
+        prices: Dict[str, float] = {}
+        for url in (
+            "https://fapi.binance.com/fapi/v1/ticker/price",
+            "https://api.binance.com/api/v3/ticker/price",
+        ):
+            try:
+                r = requests.get(url, timeout=2.5)
+                if r.status_code == 200:
+                    data = r.json()
+                    if isinstance(data, list):
+                        for item in data:
+                            sym = str(item.get("symbol", "")).upper()
+                            if sym in wanted and sym not in prices:
+                                prices[sym] = float(item["price"])
+                if len(prices) == len(wanted):
+                    break
+            except Exception:
+                continue
+        return prices
+
+    def fetch_bars_since(self, symbol: str, since_ms: int, interval: str = "5m") -> List[Dict[str, float]]:
+        """Fetch recent intra-bar high/low candles since position open to catch wick SL/TP hits."""
+        for url in (
+            "https://fapi.binance.com/fapi/v1/klines",
+            "https://api.binance.com/api/v3/klines",
+        ):
+            try:
+                r = requests.get(
+                    url,
+                    params={"symbol": symbol.upper(), "interval": interval, "startTime": int(since_ms), "limit": 1000},
+                    timeout=3.5,
+                )
+                if r.status_code == 200:
+                    raw = r.json()
+                    if isinstance(raw, list) and raw:
+                        return [
+                            {
+                                "ts": int(c[0]),
+                                "open": float(c[1]),
+                                "high": float(c[2]),
+                                "low": float(c[3]),
+                                "close": float(c[4]),
+                            }
+                            for c in raw
+                        ]
+            except Exception:
+                continue
+        return []
+
     def get_btc_macro_state(self, prefer_offline: bool = False) -> Dict[str, Any]:
         df = load_candles("BTCUSDT", "1h", prefer_db=True).tail(250) if prefer_offline else self.fetch_live_candles("BTCUSDT", "1h", 250)
         if len(df) < 55:
@@ -90,7 +145,43 @@ class IntelligentScanner:
         }
         return self.last_btc_regime
 
-    def _get_validated_coin_strategies(self, limit: int = 80) -> List[Dict[str, Any]]:
+    def _get_live_champion_dna(self) -> Dict[str, Any]:
+        """Load active Champion DNA from `SELF_LEARNING_PORTFOLIO` (falls back to RUN_F2A1D804F92A defaults)."""
+        dna = {
+            "adx_max": float(RISK_CONFIG.adx_max_cap),
+            "rr_boost": float(RISK_CONFIG.rr_boost),
+            "sl_cap": float(RISK_CONFIG.sl_cap_pct),
+            "min_pf": 1.50,
+            "min_vol": 0.0,
+            "rsi_s": float(RISK_CONFIG.rsi_short_floor),
+            "rsi_l": float(RISK_CONFIG.rsi_long_ceil),
+            "full_tp": False,
+            "sort_cand": False,
+            "excluded_strategy_ids": [],
+        }
+        conn = get_raw_connection()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT details_json FROM bot_health WHERE component='SELF_LEARNING_PORTFOLIO'")
+                row = cur.fetchone()
+                if row and row[0]:
+                    parsed = json.loads(row[0])
+                    if parsed.get("champion_dna"):
+                        dna.update(parsed["champion_dna"])
+        except Exception:
+            pass
+        finally:
+            conn.close()
+        return dna
+
+    def _get_validated_coin_strategies(
+        self,
+        limit: int = 80,
+        min_pf: float = 1.50,
+        sort_cand: bool = False,
+        excluded_strategy_ids: Optional[List[str]] = None,
+    ) -> List[Dict[str, Any]]:
+        excluded_set = set(excluded_strategy_ids or [])
         conn = get_raw_connection()
         try:
             with conn.cursor() as cur:
@@ -109,17 +200,19 @@ class IntelligentScanner:
                       AND c.is_eligible = 1
                       AND s.timeframe = '4h'
                       AND oe.win_rate_pct >= 52.0
-                      AND oe.profit_factor >= 1.35
+                      AND oe.profit_factor >= %s
                       AND oe.total_trades >= 12
-                      AND s.coin_symbol NOT IN ('BNBUSDT', 'XRPUSDT', 'LINKUSDT')
+                      AND s.coin_symbol NOT IN ('BNBUSDT', 'XRPUSDT', 'LINKUSDT', 'SUIUSDT', 'PEPEUSDT')
                     ORDER BY oe.win_rate_pct DESC, oe.profit_factor DESC
                     LIMIT %s
                     """,
-                    (limit * 4,),
+                    (float(min_pf), limit * 4),
                 )
                 rows = cur.fetchall()
                 by_coin: Dict[str, Dict[str, Any]] = {}
                 for r in rows:
+                    if r[0] in excluded_set:
+                        continue
                     coin = r[1]
                     cand = {
                         "strategy_id": r[0],
@@ -137,13 +230,27 @@ class IntelligentScanner:
                         by_coin[coin] = {**cand, "candidates": [cand]}
                     else:
                         by_coin[coin]["candidates"].append(cand)
+                if sort_cand:
+                    for entry in by_coin.values():
+                        entry["candidates"].sort(key=lambda x: x["oos_wr"] * x["oos_pf"], reverse=True)
                 ranked = sorted(by_coin.values(), key=lambda x: x["oos_wr"] * x["oos_pf"], reverse=True)
                 return ranked[:limit]
         finally:
             conn.close()
 
     def scan_market(self, prefer_offline: bool = False, max_coins: int = 30) -> List[Dict[str, Any]]:
-        """Scan validated coin-strategy pairs and return structured candidate signals."""
+        """Scan validated coin-strategy pairs synced to the latest 24/7 Champion DNA."""
+        champ_dna = self._get_live_champion_dna()
+        adx_max = float(champ_dna.get("adx_max", 32.5))
+        rr_boost = float(champ_dna.get("rr_boost", 1.45))
+        sl_cap = float(champ_dna.get("sl_cap", 0.06))
+        min_pf = float(champ_dna.get("min_pf", 1.50))
+        min_vol_port = float(champ_dna.get("min_vol", 0.0))
+        rsi_s_floor = float(champ_dna.get("rsi_s", 33.0))
+        rsi_l_ceil = float(champ_dna.get("rsi_l", 64.0))
+        full_tp = bool(champ_dna.get("full_tp", False))
+        sort_cand = bool(champ_dna.get("sort_cand", False))
+
         btc_state = self.get_btc_macro_state(prefer_offline=prefer_offline)
         btc_df = load_candles("BTCUSDT", "1h", prefer_db=True).tail(100) if prefer_offline else self.fetch_live_candles("BTCUSDT", "1h", 100)
         btc_ret = btc_df["close"].pct_change().dropna() if len(btc_df) > 20 else pd.Series(dtype=float)
@@ -155,7 +262,12 @@ class IntelligentScanner:
         btc1_bull = bool(float(btc1_ind["close"]) > float(btc1_ind["ema_mid"]) and float(btc1_ind["rsi"]) >= 48.0) if btc1_ind is not None else True
         btc1_bear = bool(float(btc1_ind["close"]) < float(btc1_ind["ema_mid"]) and float(btc1_ind["rsi"]) <= 52.0) if btc1_ind is not None else True
 
-        strats = self._get_validated_coin_strategies(limit=max_coins * 3)
+        strats = self._get_validated_coin_strategies(
+            limit=max_coins * 3,
+            min_pf=min_pf,
+            sort_cand=sort_cand,
+            excluded_strategy_ids=champ_dna.get("excluded_strategy_ids") or [],
+        )
         if not strats:
             self.last_scan_results = []
             self.last_scan_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
@@ -178,8 +290,9 @@ class IntelligentScanner:
                 ema_trend=int(p.get("ema_trend", 200)),
                 rsi_period=int(p.get("rsi_period", 14)),
             )
-            # Evaluate on last COMPLETED bar (-2) to avoid unclosed-wick false entries
+            # Evaluate on last COMPLETED bar (-2) for signal; track live bar close (-1) for display
             row = ind.iloc[-2] if len(ind) >= 2 else ind.iloc[-1]
+            live_c = float(ind.iloc[-1]["close"])
             o_px = float(row["open"])
             h_px = float(row["high"])
             l_px = float(row["low"])
@@ -196,6 +309,14 @@ class IntelligentScanner:
             em = float(row["ema_mid"])
             et = float(row["ema_trend"])
             macd_h = float(row["macd_hist"])
+
+            # Real 10-bar linear slope velocity (% per candle)
+            slope_series = ind["close"].iloc[-11:-1] if len(ind) >= 12 else ind["close"].tail(10)
+            slope_pct = 0.0
+            if len(slope_series) >= 3 and c > 0:
+                x_idx = np.arange(len(slope_series), dtype=float)
+                slope_raw = float(np.polyfit(x_idx, slope_series.values.astype(float), 1)[0])
+                slope_pct = round((slope_raw / c) * 100.0, 2)
 
             # Higher-timeframe (4h or 1d) trend context
             htf_tf = "4h" if tf in ("15m", "1h") else "1d"
@@ -223,7 +344,7 @@ class IntelligentScanner:
             family = s.get("family") or p.get("family", "EMA_RSI_PULLBACK")
             shield3_ok = (not (1.2 < vol_r <= 1.5)) and (body_ratio >= 0.25)
 
-            if 20.0 <= adx <= 38.0 and vol_r >= float(p.get("min_vol_ratio", 1.1)) and shield3_ok:
+            if 20.0 <= adx <= adx_max and vol_r >= max(float(p.get("min_vol_ratio", 1.1)), min_vol_port) and shield3_ok:
                 for cand in s.get("candidates", [s]):
                     cp = cand["params"]
                     cfam = cp.get("family", "EMA_RSI_PULLBACK")
@@ -253,9 +374,9 @@ class IntelligentScanner:
                         elif bear_ema and cp["rsi_short_min"] <= rsi <= cp["rsi_short_max"]:
                             c_sig, c_trap = "SHORT", lw > float(cp.get("max_wick_ratio", 0.45))
 
-                    if c_sig == "LONG" and (smode == "SHORT_ONLY" or rsi > 62.0 or not btc4_bull or not btc1_bull):
+                    if c_sig == "LONG" and (smode == "SHORT_ONLY" or rsi > rsi_l_ceil or not btc4_bull or not btc1_bull):
                         c_sig = None
-                    elif c_sig == "SHORT" and (smode == "LONG_ONLY" or rsi < 35.0 or not btc4_bear or not btc1_bear):
+                    elif c_sig == "SHORT" and (smode == "LONG_ONLY" or rsi < rsi_s_floor or not btc4_bear or not btc1_bear):
                         c_sig = None
                     if c_sig:
                         signal_side, wick_trap, chosen_cand = c_sig, c_trap, cand
@@ -263,11 +384,60 @@ class IntelligentScanner:
                         family = cfam
                         break
 
-            raw_sl = (atr * float(p.get("atr_sl_mult", 2.0))) if p.get("sl_mode") == "ATR" else (c * float(p.get("sl_pct", 0.02)))
-            risk_dist = max(c * 0.005, min(c * 0.06, raw_sl))
-            rr = float(p.get("rr_ratio", 2.0))
-            sl_px = (c - risk_dist) if signal_side == "LONG" else (c + risk_dist)
-            tp_px = (c + risk_dist * rr) if signal_side == "LONG" else (c - risk_dist * rr)
+            raw_sl = (atr * float(p.get("atr_sl_mult", 2.0))) if p.get("sl_mode") == "ATR" else (live_c * float(p.get("sl_pct", 0.02)))
+            coin_sl_floor = float(champ_dna.get("sol_sl_min") or 0.0) if coin == "SOLUSDT" else 0.0
+            coin_sl_floor = max(coin_sl_floor, get_coin_min_sl_pct(coin))
+            if coin_sl_floor > 0:
+                raw_sl = max(raw_sl, live_c * coin_sl_floor)
+            rd_tp = max(live_c * 0.005, min(live_c * 0.06, raw_sl))
+            risk_dist = max(live_c * 0.005, min(live_c * sl_cap, raw_sl))
+            rr = float(p.get("rr_ratio", 2.0)) * rr_boost
+            tp_dist = (rd_tp * rr) if full_tp else (risk_dist * rr)
+
+            # Real 5-factor MTF directional alignment + confidence score + reasons
+            mtf_checks = [
+                live_c > ef,
+                ef > em,
+                live_c > et,
+                htf_trend == "BULLISH",
+                btc_state.get("regime") == "BULLISH",
+            ]
+            mtf_up = sum(1 for v in mtf_checks if v)
+            mtf_down = 5 - mtf_up
+            bias_side = signal_side or ("LONG" if mtf_up >= mtf_down else "SHORT")
+            is_bull_bias = bias_side == "LONG"
+
+            sl_px = (live_c - risk_dist) if is_bull_bias else (live_c + risk_dist)
+            tp_px = (live_c + tp_dist) if is_bull_bias else (live_c - tp_dist)
+
+            reasons = []
+            conf_pts = 0
+            ema_f_n = int(p.get("ema_fast", 9))
+            ema_m_n = int(p.get("ema_mid", 21))
+            if is_bull_bias and live_c > ef and ef > em:
+                reasons.append(f"Bullish Trend: Price > EMA {ema_f_n} > EMA {ema_m_n} (+25%)")
+                conf_pts += 25
+            elif (not is_bull_bias) and live_c < ef and ef < em:
+                reasons.append(f"Bearish Trend: Price < EMA {ema_f_n} < EMA {ema_m_n} (+25%)")
+                conf_pts += 25
+            elif (is_bull_bias and live_c > et) or ((not is_bull_bias) and live_c < et):
+                reasons.append(f"{'Bullish' if is_bull_bias else 'Bearish'} Macro Filter: Price {'above' if is_bull_bias else 'below'} EMA 200 (+15%)")
+                conf_pts += 15
+
+            if (is_bull_bias and slope_pct > 0.05) or ((not is_bull_bias) and slope_pct < -0.05):
+                reasons.append(f"{'Upward' if is_bull_bias else 'Downward'} Linear Slope velocity: {slope_pct:+.2f}%/candle (+20%)")
+                conf_pts += 20
+            if (is_bull_bias and rsi >= 50.0) or ((not is_bull_bias) and rsi <= 50.0):
+                reasons.append(f"{'Bullish' if is_bull_bias else 'Bearish'} RSI: {rsi:.1f} {'above' if is_bull_bias else 'below'} midpoint (+20%)")
+                conf_pts += 20
+            if 20.0 <= adx <= adx_max:
+                reasons.append(f"ADX {adx:.1f} within Champion zone (<= {adx_max}) • OOS WR {chosen_cand.get('oos_wr', 55.0):.1f}% (+20%)")
+                conf_pts += 20
+            if signal_side in ("LONG", "SHORT"):
+                conf_pts += 15
+            elif (is_bull_bias and mtf_up >= 4) or ((not is_bull_bias) and mtf_down >= 4):
+                conf_pts += 10
+            confidence_pct = max(35, min(98, conf_pts))
 
             market_cond = "LIQUIDITY_TRAP" if wick_trap else (
                 "SIDEWAYS" if adx < 16.0 else ("HIGH_VOLATILITY" if atr_pct > 2.5 else ("BULLISH" if c > em else "BEARISH"))
@@ -276,18 +446,26 @@ class IntelligentScanner:
             results.append({
                 "coin_symbol": coin,
                 "trading_pair": f"B-{coin.replace('USDT', '')}_USDT",
+                "perp_symbol": f"{coin}.P",
                 "timeframe": tf,
                 "strategy_id": chosen_cand["strategy_id"],
                 "strategy_version": chosen_cand["version"],
                 "family": family,
                 "params": p,
                 "signal": signal_side or "NONE",
+                "bias_side": bias_side,
+                "mtf_up": mtf_up,
+                "mtf_down": mtf_down,
+                "confidence_pct": confidence_pct,
+                "slope_pct": slope_pct,
+                "reasons": reasons,
                 "market_condition": market_cond,
                 "wick_trap": wick_trap,
-                "price": round(c, 6),
+                "price": round(live_c, 6),
+                "closed_bar_price": round(c, 6),
                 "stop_loss": round(sl_px, 6),
                 "take_profit": round(tp_px, 6),
-                "risk_reward": rr,
+                "risk_reward": round(tp_dist / max(1e-9, risk_dist), 2),
                 "rsi": round(rsi, 2),
                 "adx": round(adx, 2),
                 "atr_pct": round(atr_pct, 3),
