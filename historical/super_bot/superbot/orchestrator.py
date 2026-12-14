@@ -24,6 +24,7 @@ class UnifiedSuperBot:
         self.last_cycle_summary = {}
         self._last_evo_ts = 0.0
         self._evo_running = False
+        self._pos_lock = threading.Lock()
 
     def _update_health(self, component: str, status: str, details: dict = None):
         conn = get_raw_connection()
@@ -50,22 +51,36 @@ class UnifiedSuperBot:
             conn.close()
 
     def refresh_open_positions_live(self, fallback_prices: dict = None, check_bars: bool = True) -> list:
-        """Update open positions with real-time Binance ticker prices and intra-bar 5m wick SL/TP checks."""
-        open_pos = self.execution.get_open_positions()
-        if not open_pos:
-            return []
-        symbols = [p["coin_symbol"] for p in open_pos]
-        live_prices = dict(fallback_prices or {})
-        live_prices.update(self.scanner.fetch_live_ticker_prices(symbols))
-        bar_history = {}
-        if check_bars:
-            for p in open_pos:
-                opened = p["opened_at"] if isinstance(p["opened_at"], datetime) else datetime.fromisoformat(str(p["opened_at"]))
-                since_ms = int(opened.replace(tzinfo=timezone.utc).timestamp() * 1000)
-                bars = self.scanner.fetch_bars_since(p["coin_symbol"], since_ms=since_ms, interval="5m")
-                if bars:
-                    bar_history[p["coin_symbol"]] = bars
-        return self.execution.update_and_manage_positions(live_prices, bar_history=bar_history)
+        """Update open positions with real-time Binance ticker prices and intra-bar 1m wick SL/TP checks."""
+        with self._pos_lock:
+            open_pos = self.execution.get_open_positions()
+            if not open_pos:
+                return []
+            symbols = [p["coin_symbol"] for p in open_pos]
+            live_prices = dict(fallback_prices or {})
+            live_prices.update(self.scanner.fetch_live_ticker_prices(symbols))
+            now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+            bar_history = {}
+            if check_bars:
+                for p in open_pos:
+                    opened = p["opened_at"] if isinstance(p["opened_at"], datetime) else datetime.fromisoformat(str(p["opened_at"]))
+                    opened_ms = int(opened.replace(tzinfo=timezone.utc).timestamp() * 1000)
+                    upd_ms = 0
+                    if p.get("updated_at"):
+                        upd_dt = p["updated_at"] if isinstance(p["updated_at"], datetime) else datetime.fromisoformat(str(p["updated_at"]))
+                        upd_ms = int(upd_dt.replace(tzinfo=timezone.utc).timestamp() * 1000)
+                    since_ms = max(opened_ms, upd_ms - 300_000) if upd_ms else opened_ms
+                    if p.get("stage3_locked") and p.get("stage3_locked_at"):
+                        s3_dt = p["stage3_locked_at"] if isinstance(p["stage3_locked_at"], datetime) else datetime.fromisoformat(str(p["stage3_locked_at"]))
+                        since_ms = max(since_ms, int(s3_dt.replace(tzinfo=timezone.utc).timestamp() * 1000))
+                    elif p.get("breakeven_locked") and p.get("be_locked_at"):
+                        be_dt = p["be_locked_at"] if isinstance(p["be_locked_at"], datetime) else datetime.fromisoformat(str(p["be_locked_at"]))
+                        since_ms = max(since_ms, int(be_dt.replace(tzinfo=timezone.utc).timestamp() * 1000))
+                    interval = "1m" if (now_ms - since_ms) <= 3 * 86_400_000 else "5m"
+                    bars = self.scanner.fetch_bars_since(p["coin_symbol"], since_ms=since_ms, interval=interval)
+                    if bars:
+                        bar_history[p["coin_symbol"]] = bars
+            return self.execution.update_and_manage_positions(live_prices, bar_history=bar_history)
 
     def run_single_cycle(self, prefer_offline: bool = False) -> dict:
         """Execute one full 4-engine cycle: Scan -> Manage Positions -> Supervise -> Execute -> Evolve."""
@@ -73,7 +88,8 @@ class UnifiedSuperBot:
         scan_prices = {p["coin_symbol"]: p["price"] for p in proposals if p.get("price")}
 
         if prefer_offline:
-            closed_events = self.execution.update_and_manage_positions(scan_prices)
+            # Never feed stale offline historical candle prices into live open-position SL/TP/BE management
+            closed_events = []
         else:
             closed_events = self.refresh_open_positions_live(fallback_prices=scan_prices, check_bars=True)
         wallet = self.execution.get_paper_wallet_summary()

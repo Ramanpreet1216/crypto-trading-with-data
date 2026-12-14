@@ -298,9 +298,14 @@ active_positions_table = Table(
     Column("entry_price", Float, nullable=False),
     Column("current_price", Float, nullable=False),
     Column("stop_loss", Float, nullable=False),
+    Column("initial_stop_loss", Float, nullable=True),
     Column("take_profit", Float, nullable=False),
     Column("trailing_stop", Float, nullable=True),
+    Column("be_trigger_r", Float, nullable=False, default=1.0),
     Column("breakeven_locked", Boolean, nullable=False, default=False),
+    Column("be_locked_at", DateTime, nullable=True),
+    Column("stage3_locked", Boolean, nullable=False, default=False),
+    Column("stage3_locked_at", DateTime, nullable=True),
     Column("peak_price", Float, nullable=False),
     Column("valley_price", Float, nullable=False),
     Column("unrealized_gross_inr", Float, nullable=False, default=0.0),
@@ -512,28 +517,96 @@ def get_raw_connection():
     )
 
 
+
 def init_schema() -> dict:
     engine = get_engine()
     metadata.create_all(engine)
+
     now = datetime.now(timezone.utc).replace(tzinfo=None)
+
     defaults = [
         ("DRY_RUN", "True", "Paper trading default; live execution disabled"),
         ("LIVE_TRADING_ENABLED", "False", "Requires explicit user approval"),
-        ("TAX_MODEL", "DERIVATIVES_BUSINESS_43_5", "DERIVATIVES_BUSINESS_43_5 or VDA_115BBH"),
-        ("STARTING_CAPITAL_INR", "30000.0", "Initial paper/live allocation"),
-        ("MONTHLY_TARGET_INR", "10000.0", "Target net monthly profit (capital preservation takes priority)"),
+        ("TAX_MODEL", "DERIVATIVES_BUSINESS_43_5",
+         "DERIVATIVES_BUSINESS_43_5 or VDA_115BBH"),
+        ("STARTING_CAPITAL_INR", "30000.0",
+         "Initial paper/live allocation"),
+        ("MONTHLY_TARGET_INR", "10000.0",
+         "Target net monthly profit (capital preservation takes priority)"),
     ]
+
     with engine.begin() as conn:
+
+        # Check existing columns in active_positions.
+        existing_columns = {
+            row[0]
+            for row in conn.execute(
+                text("SHOW COLUMNS FROM active_positions")
+            ).fetchall()
+        }
+
+        # Add only columns that are missing.
+        columns_to_add = {
+            "initial_stop_loss": "DOUBLE NULL",
+            "be_trigger_r": "DOUBLE NOT NULL DEFAULT 1.0",
+            "be_locked_at": "DATETIME NULL",
+            "stage3_locked": "TINYINT(1) NOT NULL DEFAULT 0",
+            "stage3_locked_at": "DATETIME NULL",
+        }
+
+        for column_name, column_definition in columns_to_add.items():
+
+            if column_name not in existing_columns:
+
+                conn.execute(
+                    text(
+                        f"ALTER TABLE active_positions "
+                        f"ADD COLUMN `{column_name}` {column_definition}"
+                    )
+                )
+
+                print(f"[DB] Added column: {column_name}")
+
+        # Initialize missing initial stop-loss values.
+        conn.execute(
+            text(
+                "UPDATE active_positions "
+                "SET initial_stop_loss = stop_loss "
+                "WHERE initial_stop_loss IS NULL"
+            )
+        )
+
+        # Insert default system settings without overwriting existing values.
         for k, v, desc in defaults:
+
             conn.execute(
                 text(
-                    "INSERT IGNORE INTO system_settings (setting_key, setting_value, description, updated_at) "
+                    "INSERT IGNORE INTO system_settings "
+                    "(setting_key, setting_value, description, updated_at) "
                     "VALUES (:k, :v, :d, :u)"
                 ),
-                {"k": k, "v": v, "d": desc, "u": now},
+                {
+                    "k": k,
+                    "v": v,
+                    "d": desc,
+                    "u": now,
+                },
             )
-        tables = [r[0] for r in conn.execute(text("SHOW TABLES")).fetchall()]
-    return {"database": DB_CONFIG.name, "port": DB_CONFIG.port, "tables": tables}
+
+        # Collect database tables.
+        tables = [
+            row[0]
+            for row in conn.execute(
+                text("SHOW TABLES")
+            ).fetchall()
+        ]
+
+    return {
+        "database": DB_CONFIG.name,
+        "port": DB_CONFIG.port,
+        "tables": tables,
+    }
+
 
 
 def backup_database(output_file: str = None) -> str:

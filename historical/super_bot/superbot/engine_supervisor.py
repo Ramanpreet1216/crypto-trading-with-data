@@ -48,7 +48,13 @@ class IndependentSupervisor:
         if side not in ("LONG", "SHORT"):
             return False, "No directional signal proposed.", {}
 
-        # 0. Hard Coin Eligibility / Blacklist Gate (Vol + BTC Corr + Clean Wicks)
+        # 0. Hard Coin Eligibility / Blacklist Gate (Vol + BTC Corr + Clean Wicks + Safe Champion Pool)
+        excluded_portfolio_coins = {"BNBUSDT", "XRPUSDT", "LINKUSDT", "SUIUSDT", "PEPEUSDT"}
+        if coin in excluded_portfolio_coins:
+            msg = f"VETO: {coin} is blacklisted (excluded from validated Champion pool)."
+            self._log_risk_event(mode, "WARNING", coin, "VETO_BLACKLISTED_COIN", msg, {"reason": "Excluded Champion coin"})
+            return False, msg, {}
+
         conn = get_raw_connection()
         try:
             with conn.cursor() as cur:

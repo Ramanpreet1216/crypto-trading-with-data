@@ -640,6 +640,8 @@ class StrategyEvolutionEngine:
             if d["rsi_s"] != 35.0 or d["rsi_l"] != 62.0: parts.append(f"RSI{int(d['rsi_s'])}-{int(d['rsi_l'])}")
             if float(d.get("sol_sl_min", 0.0)) > 0: parts.append(f"SOL-SL{float(d['sol_sl_min'])*100:.1f}%")
             if d.get("keep_orig_tp_be"): parts.append("OrigTP/BE")
+            if float(d.get("stage3_tp_trig", 0.0)) > 0 and float(d.get("stage3_tp_lock", 0.0)) > 0:
+                parts.append(f"Lock{int(round(float(d['stage3_tp_trig'])*100))}→{int(round(float(d['stage3_tp_lock'])*100))}%TP")
             if d.get("excluded_strategy_ids"): parts.append("SafeBE")
             return " + ".join(parts)
 
@@ -703,6 +705,8 @@ class StrategyEvolutionEngine:
                 coin_min_sl_pct=({"SOLUSDT": float(h.get("sol_sl_min", 0.0))} if float(h.get("sol_sl_min", 0.0)) > 0 else None),
                 keep_orig_tp_be_on_floor=bool(h.get("keep_orig_tp_be", False)),
                 exclude_strategy_ids=tuple(h.get("excluded_strategy_ids") or ()),
+                stage3_tp_trig=float(h.get("stage3_tp_trig", 0.0)),
+                stage3_tp_lock=float(h.get("stage3_tp_lock", 0.0)),
                 persist_run=False,
             )
             m = sim_r.get("metrics", {})
@@ -733,6 +737,8 @@ class StrategyEvolutionEngine:
                     coin_min_sl_pct=({"SOLUSDT": float(h.get("sol_sl_min", 0.0))} if float(h.get("sol_sl_min", 0.0)) > 0 else None),
                     keep_orig_tp_be_on_floor=bool(h.get("keep_orig_tp_be", False)),
                     exclude_strategy_ids=tuple(h.get("excluded_strategy_ids") or ()),
+                    stage3_tp_trig=float(h.get("stage3_tp_trig", 0.0)),
+                    stage3_tp_lock=float(h.get("stage3_tp_lock", 0.0)),
                     persist_run=True,
                     strategy_id_tag=f"PORTFOLIO_AUTO_CHAMPION_{int(time.time())}",
                     run_label_str=f"24/7 Auto-Champion: {h_name} (<=₹25K CoinDCX-Real | PF {pf_v:.2f}, +₹{net_v/1e5:.2f}L)",

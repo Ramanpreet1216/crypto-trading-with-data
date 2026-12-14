@@ -82,31 +82,44 @@ class IntelligentScanner:
                 continue
         return prices
 
-    def fetch_bars_since(self, symbol: str, since_ms: int, interval: str = "5m") -> List[Dict[str, float]]:
-        """Fetch recent intra-bar high/low candles since position open to catch wick SL/TP hits."""
+    def fetch_bars_since(self, symbol: str, since_ms: int, interval: str = "1m", max_pages: int = 5) -> List[Dict[str, float]]:
+        """Fetch recent intra-bar high/low candles since `since_ms`, paginating forward up to current time."""
+        step_map = {"1m": 60_000, "5m": 300_000, "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000}
+        step_ms = step_map.get(interval, 60_000)
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
         for url in (
             "https://fapi.binance.com/fapi/v1/klines",
             "https://api.binance.com/api/v3/klines",
         ):
             try:
-                r = requests.get(
-                    url,
-                    params={"symbol": symbol.upper(), "interval": interval, "startTime": int(since_ms), "limit": 1000},
-                    timeout=3.5,
-                )
-                if r.status_code == 200:
+                all_bars: Dict[int, Dict[str, float]] = {}
+                cursor_ms = int(since_ms)
+                for _ in range(max_pages):
+                    r = requests.get(
+                        url,
+                        params={"symbol": symbol.upper(), "interval": interval, "startTime": cursor_ms, "limit": 1000},
+                        timeout=3.5,
+                    )
+                    if r.status_code != 200:
+                        break
                     raw = r.json()
-                    if isinstance(raw, list) and raw:
-                        return [
-                            {
-                                "ts": int(c[0]),
-                                "open": float(c[1]),
-                                "high": float(c[2]),
-                                "low": float(c[3]),
-                                "close": float(c[4]),
-                            }
-                            for c in raw
-                        ]
+                    if not isinstance(raw, list) or not raw:
+                        break
+                    for c in raw:
+                        ts = int(c[0])
+                        all_bars[ts] = {
+                            "ts": ts,
+                            "open": float(c[1]),
+                            "high": float(c[2]),
+                            "low": float(c[3]),
+                            "close": float(c[4]),
+                        }
+                    last_ts = int(raw[-1][0])
+                    if len(raw) < 1000 or last_ts + step_ms >= now_ms:
+                        break
+                    cursor_ms = last_ts + step_ms
+                if all_bars:
+                    return [all_bars[k] for k in sorted(all_bars.keys())]
             except Exception:
                 continue
         return []
@@ -384,15 +397,19 @@ class IntelligentScanner:
                         family = cfam
                         break
 
-            raw_sl = (atr * float(p.get("atr_sl_mult", 2.0))) if p.get("sl_mode") == "ATR" else (live_c * float(p.get("sl_pct", 0.02)))
+            base_sl = (atr * float(p.get("atr_sl_mult", 2.0))) if p.get("sl_mode") == "ATR" else (live_c * float(p.get("sl_pct", 0.02)))
             coin_sl_floor = float(champ_dna.get("sol_sl_min") or 0.0) if coin == "SOLUSDT" else 0.0
             coin_sl_floor = max(coin_sl_floor, get_coin_min_sl_pct(coin))
-            if coin_sl_floor > 0:
-                raw_sl = max(raw_sl, live_c * coin_sl_floor)
-            rd_tp = max(live_c * 0.005, min(live_c * 0.06, raw_sl))
+            raw_sl = max(base_sl, live_c * coin_sl_floor) if coin_sl_floor > 0 else base_sl
+            keep_orig = bool(champ_dna.get("keep_orig_tp_be", False))
+            rd_base = max(live_c * 0.005, min(live_c * sl_cap, base_sl))
+            rd_tp = max(live_c * 0.005, min(live_c * 0.06, base_sl if keep_orig else raw_sl))
             risk_dist = max(live_c * 0.005, min(live_c * sl_cap, raw_sl))
             rr = float(p.get("rr_ratio", 2.0)) * rr_boost
-            tp_dist = (rd_tp * rr) if full_tp else (risk_dist * rr)
+            tp_dist = (rd_tp * rr) if (full_tp or keep_orig) else (risk_dist * rr)
+            be_r_val = float(p.get("be_trigger_r", 0.0))
+            if keep_orig and be_r_val > 0 and risk_dist > rd_base:
+                be_r_val = be_r_val * (rd_base / risk_dist)
 
             # Real 5-factor MTF directional alignment + confidence score + reasons
             mtf_checks = [
@@ -464,7 +481,9 @@ class IntelligentScanner:
                 "price": round(live_c, 6),
                 "closed_bar_price": round(c, 6),
                 "stop_loss": round(sl_px, 6),
+                "initial_stop_loss": round(sl_px, 6),
                 "take_profit": round(tp_px, 6),
+                "be_trigger_r": round(be_r_val, 4),
                 "risk_reward": round(tp_dist / max(1e-9, risk_dist), 2),
                 "rsi": round(rsi, 2),
                 "adx": round(adx, 2),

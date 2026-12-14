@@ -110,6 +110,7 @@
     <button class="tab-btn" onclick="showTab('tab-coins', this)">6. 118-Coin Registry</button>
     <button class="tab-btn" onclick="showTab('tab-accounting', this)">7. Fees, Tax & Wick Forensics</button>
     <button id="btn-tab-system" class="tab-btn" onclick="showTab('tab-system', this)">8. Evolution, DB & Health</button>
+    <button id="btn-tab-simulator" class="tab-btn" onclick="showTab('tab-simulator', this); initSimTab()">9. Visual SL/BE/TP Simulator (1-Min)</button>
   </div>
 
   <!-- TAB 1: Live Market Scanner & Active Signals -->
@@ -241,7 +242,8 @@
         </div>
         <div class="flex flex-wrap gap-2 text-xs">
           <select id="sel-strategy-mode" onchange="selectStrategyMode(this.value)" class="bg-indigo-950 border border-indigo-500 rounded px-3 py-1.5 text-white font-mono font-bold">
-            <option value="RUN_CECDBCDEF6FE">Safe Champion 3e (Active Live) — 9/9 Green + DD 22.68% (PF 3.41, 68.09% WR, +₹6.60L Pocket)</option>
+            <option value="RUN_5210B9415243">Safe 3e + Stage-3 Lock (Active Live | 70%→40% TP | 71.4% WR, PF 3.33, DD 15.75%, OOS +₹3.39L, 9/9 Green, +₹6.47L)</option>
+            <option value="RUN_CECDBCDEF6FE">Safe Champion 3e (Base) — 9/9 Green + DD 22.68% (PF 3.41, 68.09% WR, +₹6.60L Pocket)</option>
             <option value="RUN_539CF57A863D">24/7 Auto-Champion #1 (Full Nov 30) — SOL-SL4.5% (PF 3.10, 65.89% WR, +₹7.55L Pocket)</option>
             <option value="RUN_8B2C81649B8B">Variant B High-WR (Full Nov 30) — SOL-SL4.5% + OrigTP/BE (68.66% WR, PF 3.11, +₹7.24L Pocket)</option>
             <option value="RUN_2837682DD99F">24/7 Auto-Champion (Nov 23) — ADX<=32.5 + RR1.45 + RSI31-62 + SOL-SL4.5% (+₹7.62L)</option>
@@ -271,7 +273,18 @@
             <option value="115bbh" selected>Tax: Sec 115BBH (No Loss Offset — Exact Trade Sum)</option>
             <option value="43_5">Tax: Sec 43(5) Business (SL Losses Offset Gains)</option>
           </select>
-          <button onclick="window.open('/api/backtest/export/' + (document.getElementById('sel-run-id').value || 'RUN_EB89709317C7') + '?tax_mode=' + getTaxMode(), '_blank')" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded text-white font-semibold"><i class="fas fa-file-csv mr-1"></i>Download Full CSV</button>
+          <select id="sel-sim-margin" onchange="onSimMarginChange()" class="bg-emerald-950 border border-emerald-500 rounded px-3 py-1.5 text-emerald-200 font-mono font-bold">
+            <option value="" selected>Margin / Trade: Strategy Default</option>
+            <option value="2000">Margin: ₹2,000 / trade</option>
+            <option value="5000">Margin: ₹5,000 / trade</option>
+            <option value="10000">Margin: ₹10,000 / trade</option>
+            <option value="20000">Margin: ₹20,000 / trade</option>
+            <option value="25000">Margin: ₹25,000 / trade</option>
+            <option value="35000">Margin: ₹35,000 / trade</option>
+            <option value="50000">Margin: ₹50,000 / trade</option>
+            <option value="100000">Margin: ₹1,00,000 / trade</option>
+          </select>
+          <button onclick="downloadActiveRunCsv()" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded text-white font-semibold"><i class="fas fa-file-csv mr-1"></i>Download Full CSV</button>
           <button onclick="runManualBacktest()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded text-white font-semibold">Run New BTC 1h Test</button>
         </div>
       </div>
@@ -338,9 +351,10 @@
               <tr>
                 <th class="p-2.5">YEAR / CYCLE</th>
                 <th class="p-2.5">TRADES (W / L)</th>
-                <th class="p-2.5">TP / SL / BE HITS</th>
+                <th class="p-2.5">TP / LOCK / BE / SL</th>
                 <th class="p-2.5">AVG TP / SL DUR</th>
                 <th class="p-2.5">COINS TRADED</th>
+                <th class="p-2.5">MARGIN USED (PEAK / TOTAL)</th>
                 <th class="p-2.5">COSTS (FEE+GST+FUND+SLIP)</th>
                 <th class="p-2.5">TDS</th>
                 <th class="p-2.5">PRE-TAX NET</th>
@@ -351,6 +365,7 @@
               </tr>
             </thead>
             <tbody id="tbl-yearly" class="divide-y divide-gray-800"></tbody>
+            <tfoot id="tbl-yearly-foot" class="bg-gray-900 border-t-2 border-indigo-500/70"></tfoot>
           </table>
         </div>
       </div>
@@ -388,6 +403,7 @@
                 <th class="p-2.5">TARGETS (TP / SL / BE)</th>
                 <th class="p-2.5">AVG TP / SL DUR</th>
                 <th class="p-2.5">COINS TRADED</th>
+                <th class="p-2.5">MARGIN USED</th>
                 <th class="p-2.5">WINS (+) / SL (-)</th>
                 <th class="p-2.5">GROSS (W-L)</th>
                 <th class="p-2.5">COSTS</th>
@@ -399,6 +415,7 @@
               </tr>
             </thead>
             <tbody id="tbl-monthly" class="divide-y divide-gray-800"></tbody>
+            <tfoot id="tbl-monthly-foot" class="bg-gray-900 border-t-2 border-indigo-500/70"></tfoot>
           </table>
         </div>
       </div>
@@ -411,6 +428,7 @@
             <button onclick="setSub3ExitFilter('TP_HIT')" id="sub3-pill-TP_HIT" class="px-3 py-1 bg-gray-800 text-gray-300 hover:text-white rounded">🎯 TP Hits</button>
             <button onclick="setSub3ExitFilter('SL_HIT')" id="sub3-pill-SL_HIT" class="px-3 py-1 bg-gray-800 text-gray-300 hover:text-white rounded">🛑 Stop Loss Hits</button>
             <button onclick="setSub3ExitFilter('BREAKEVEN_LOCK')" id="sub3-pill-BREAKEVEN_LOCK" class="px-3 py-1 bg-gray-800 text-gray-300 hover:text-white rounded">🛡️ Breakeven Exits</button>
+            <button onclick="setSub3ExitFilter('PROFIT_LOCK_40')" id="sub3-pill-PROFIT_LOCK_40" class="px-3 py-1 bg-gray-800 text-gray-300 hover:text-white rounded">🟠 40% Profit Locks</button>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-2xs font-mono">
             <select id="sub3-year" onchange="sub3State.year=this.value; sub3State.month=''; sub3State.date=''; sub3State.page=1; sub3State.dayPage=1; loadSub3Data()" class="bg-gray-800 text-indigo-300 border border-indigo-700 rounded px-2 py-1"></select>
@@ -424,25 +442,27 @@
               <option value="100">100 / page</option>
             </select>
             <button onclick="resetSub3Filters()" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded text-gray-200">Reset</button>
+            <button onclick="downloadActiveRunCsv()" class="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-600 rounded text-white font-bold"><i class="fas fa-download mr-1"></i>CSV</button>
           </div>
         </div>
 
         <!-- Paginated Day-wise Breakdown inside Sub-Tab 3 -->
         <div class="bg-gray-850 rounded-lg border border-gray-750 p-3">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs font-mono">
-            <span class="font-bold text-white"><i class="fas fa-calendar-day text-indigo-400 mr-1.5"></i> Day-Wise Breakdown (Click a Date to filter Trades below)</span>
+            <span class="font-bold text-white"><i class="fas fa-calendar-day text-indigo-400 mr-1.5"></i> Day-Wise Breakdown (YYYY-MM-DD • Click a Date to filter Trades below)</span>
             <div class="flex items-center gap-2 text-2xs">
               <span id="day-page-info" class="text-gray-400">Page 1 of 1</span>
               <button onclick="changeDayPage(-1)" class="px-2 py-0.5 bg-gray-800 border border-gray-700 rounded text-white">Prev</button>
               <button onclick="changeDayPage(1)" class="px-2 py-0.5 bg-gray-800 border border-gray-700 rounded text-white">Next</button>
             </div>
           </div>
-          <div class="overflow-x-auto max-h-56 overflow-y-auto rounded border border-gray-800">
+          <div class="overflow-x-auto max-h-64 overflow-y-auto rounded border border-gray-800">
             <table class="w-full text-left text-2xs font-mono">
               <thead class="bg-gray-800 text-gray-400 uppercase sticky top-0">
-                <tr><th>DATE</th><th>TRADES</th><th>W / L</th><th>TP / SL</th><th>AVG TP / SL</th><th>GROSS (W-L) ₹</th><th>COSTS ₹</th><th>PRE-TAX ₹</th><th>31.2% TAX</th><th>TRUE NET POCKET</th><th>FILTER</th></tr>
+                <tr><th class="p-2">DATE (DAY)</th><th class="p-2">TRADES</th><th class="p-2">W / L</th><th class="p-2">TP / SL</th><th class="p-2">AVG TP / SL</th><th class="p-2">MARGIN USED</th><th class="p-2">GROSS (W-L) ₹</th><th class="p-2">COSTS ₹</th><th class="p-2">PRE-TAX ₹</th><th class="p-2">31.2% TAX</th><th class="p-2">TRUE NET POCKET</th><th class="p-2">FILTER</th></tr>
               </thead>
               <tbody id="tbl-daily" class="divide-y divide-gray-800"></tbody>
+              <tfoot id="tbl-daily-foot" class="bg-gray-900 border-t-2 border-indigo-500/70 sticky bottom-0"></tfoot>
             </table>
           </div>
         </div>
@@ -467,6 +487,7 @@
               </tr>
             </thead>
             <tbody id="tbl-sub3-trades" class="divide-y divide-gray-800"></tbody>
+            <tfoot id="tbl-sub3-trades-foot" class="bg-gray-900 border-t-2 border-indigo-500/70"></tfoot>
           </table>
         </div>
 
@@ -672,6 +693,154 @@
     </div>
   </div>
 
+  <!-- TAB 9: Visual 1-Minute SL / 0.10R BE Shift / TP Simulator -->
+  <div id="tab-simulator" class="tab-pane hidden">
+    <div class="card p-4 mb-4 border-indigo-700/60">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div>
+          <h2 class="text-base font-extrabold text-white">Visual SL → +0.10R BE Lock → Stage-3 70%→40% TP → TP Simulator</h2>
+          <p class="text-xs text-gray-400">Watch candle-by-candle how Initial SL, +0.10R BE Shift, Stage-3 Profit Lock (70%→40% TP), and Full TP work (`_try_bar_exit` & Sec 115BBH costs).</p>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs font-bold">
+          <button onclick="startSimDemo('SL_HIT')" class="px-3 py-1.5 rounded bg-red-900/70 hover:bg-red-800 border border-red-500/60 text-red-200 cursor-pointer">🔴 1-Min Demo: Initial SL Hit</button>
+          <button onclick="startSimDemo('BE_LOCK')" class="px-3 py-1.5 rounded bg-yellow-900/60 hover:bg-yellow-800 border border-yellow-500/60 text-yellow-200 cursor-pointer">🟡 1-Min Demo: Shift to 0.10R → BE Lock</button>
+          <button onclick="startSimDemo('PROFIT_LOCK')" class="px-3 py-1.5 rounded bg-amber-900/60 hover:bg-amber-800 border border-amber-500/60 text-amber-200 cursor-pointer">🟠 1-Min Demo: Stage-3 Lock (70%→40% TP)</button>
+          <button onclick="startSimDemo('TP_HIT')" class="px-3 py-1.5 rounded bg-emerald-900/60 hover:bg-emerald-800 border border-emerald-500/60 text-emerald-200 cursor-pointer">🟢 1-Min Demo: Shift to 0.10R → TP Hit</button>
+        </div>
+      </div>
+
+      <!-- Parameters & Real/Live Replay Controls -->
+      <div class="grid grid-cols-2 md:grid-cols-8 gap-2.5 text-xs font-mono bg-gray-900/70 p-3 rounded-lg border border-gray-800 mb-3">
+        <div>
+          <label class="text-2xs text-gray-400 block mb-1">Side</label>
+          <select id="sim-side" class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1 text-white">
+            <option value="SHORT" selected>SHORT</option>
+            <option value="LONG">LONG</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-2xs text-gray-400 block mb-1">Margin (₹)</label>
+          <input id="sim-margin" type="number" value="25000" min="500" step="500" class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1 text-white" />
+        </div>
+        <div>
+          <label class="text-2xs text-gray-400 block mb-1">Leverage (x)</label>
+          <input id="sim-lev" type="number" value="5" min="1" max="25" step="1" class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1 text-white" />
+        </div>
+        <div>
+          <label class="text-2xs text-gray-400 block mb-1">Initial SL (%)</label>
+          <input id="sim-sl-pct" type="number" value="4.5" min="0.1" max="10" step="0.1" class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1 text-white" />
+        </div>
+        <div>
+          <label class="text-2xs text-gray-400 block mb-1">BE Trigger (R)</label>
+          <input id="sim-be-r" type="number" value="1.0" min="0.1" max="3" step="0.1" class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1 text-white" />
+        </div>
+        <div>
+          <label class="text-2xs text-gray-400 block mb-1">TP Ratio (R:R)</label>
+          <input id="sim-rr" type="number" value="2.17" min="1.0" max="5" step="0.05" class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1 text-white" />
+        </div>
+        <div>
+          <label class="text-2xs text-amber-300 block mb-1">Stage-3 Trig (%TP)</label>
+          <input id="sim-s3-trig" type="number" value="70" min="0" max="95" step="5" class="w-full bg-gray-800 border border-amber-700/60 rounded px-2 py-1 text-white" />
+        </div>
+        <div>
+          <label class="text-2xs text-amber-300 block mb-1">Stage-3 Lock (%TP)</label>
+          <input id="sim-s3-lock" type="number" value="40" min="0" max="80" step="5" class="w-full bg-gray-800 border border-amber-700/60 rounded px-2 py-1 text-white" />
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 text-xs font-mono mb-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="simTogglePlay()" id="sim-btn-play" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded font-bold cursor-pointer">⏸ Pause</button>
+          <button onclick="simStepBar()" class="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-200 rounded font-bold cursor-pointer">⏭ Next Bar</button>
+          <button onclick="simResetReplay()" class="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-200 rounded font-bold cursor-pointer">↺ Reset</button>
+          <span class="text-gray-400 ml-1">Speed:</span>
+          <select id="sim-speed" onchange="simUpdateSpeed()" class="bg-gray-800 border border-gray-700 rounded px-2 py-1 text-white">
+            <option value="1250" selected>1x (~1 Min Replay)</option>
+            <option value="450">3x Fast (~20 Sec)</option>
+            <option value="150">8x Rapid (~7 Sec)</option>
+            <option value="0">Instant</option>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="sim-real-trade-sel" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-indigo-300 max-w-xs"></select>
+          <button onclick="simLoadRealTrade()" class="px-3 py-1.5 bg-purple-700 hover:bg-purple-600 text-white rounded font-bold cursor-pointer">Replay Real DB Trade</button>
+          <select id="sim-live-coin" class="bg-gray-900 border border-gray-700 rounded px-2 py-1 text-emerald-300">
+            <option value="ADAUSDT">ADAUSDT</option>
+            <option value="SOLUSDT">SOLUSDT</option>
+            <option value="BTCUSDT">BTCUSDT</option>
+            <option value="ETHUSDT">ETHUSDT</option>
+            <option value="TAOUSDT">TAOUSDT</option>
+          </select>
+          <button onclick="simLoadLive1m()" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded font-bold cursor-pointer">Live 1m Candles (60 Bars)</button>
+        </div>
+      </div>
+
+      <!-- Live Telemetry Cards -->
+      <div class="grid grid-cols-2 md:grid-cols-6 gap-2.5 text-xs font-mono mb-3">
+        <div class="p-2.5 bg-gray-900 rounded border border-gray-800">
+          <div class="text-2xs text-gray-400">Status &amp; Candle</div>
+          <div id="sim-kpi-status" class="text-sm font-bold text-indigo-300 mt-0.5">-</div>
+          <div id="sim-kpi-bar" class="text-2xs text-gray-500">Bar 0 / 0</div>
+        </div>
+        <div class="p-2.5 bg-gray-900 rounded border border-gray-800">
+          <div class="text-2xs text-gray-400">Entry → Live Price</div>
+          <div id="sim-kpi-px" class="text-sm font-bold text-white mt-0.5">-</div>
+          <div id="sim-kpi-mfe" class="text-2xs text-gray-400">MFE: 0.00R</div>
+        </div>
+        <div class="p-2.5 bg-gray-900 rounded border border-gray-800">
+          <div class="text-2xs text-gray-400">Active Stop-Loss</div>
+          <div id="sim-kpi-sl" class="text-sm font-bold text-red-400 mt-0.5">-</div>
+          <div id="sim-kpi-be-badge" class="text-2xs text-gray-400">Initial SL Active</div>
+        </div>
+        <div class="p-2.5 bg-gray-900 rounded border border-gray-800">
+          <div class="text-2xs text-gray-400">BE Trigger (Shift Line)</div>
+          <div id="sim-kpi-be-trig" class="text-sm font-bold text-cyan-300 mt-0.5">-</div>
+          <div id="sim-kpi-tp" class="text-2xs text-emerald-400">TP: -</div>
+        </div>
+        <div class="p-2.5 bg-gray-900 rounded border border-gray-800">
+          <div class="text-2xs text-gray-400">Costs + 31.2% Tax</div>
+          <div id="sim-kpi-costs" class="text-sm font-bold text-amber-300 mt-0.5">-</div>
+          <div id="sim-kpi-tax" class="text-2xs text-red-400">Tax: ₹0.00</div>
+        </div>
+        <div class="p-2.5 bg-gray-900 rounded border border-gray-800">
+          <div class="text-2xs text-gray-400">True Net In Pocket</div>
+          <div id="sim-kpi-net" class="text-sm font-bold text-white mt-0.5">₹0.00</div>
+          <div id="sim-kpi-gross" class="text-2xs text-gray-400">Gross: ₹0.00</div>
+        </div>
+      </div>
+
+      <!-- Banner when BE locks or Trade closes -->
+      <div id="sim-alert-banner" class="hidden mb-3 px-4 py-2 rounded-lg text-xs font-bold font-mono"></div>
+
+      <!-- SVG Visual Candlestick Chart + Event Feed -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-gray-950 rounded-lg border border-gray-800 p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-2xs font-mono mb-2">
+            <span id="sim-chart-title" class="text-white font-bold">-</span>
+            <div class="flex flex-wrap gap-3 text-gray-300">
+              <span><span class="inline-block w-3 h-0.5 bg-white align-middle mr-1"></span>Entry</span>
+              <span><span class="inline-block w-3 h-0.5 bg-red-500 align-middle mr-1"></span>Initial / Active SL</span>
+              <span><span class="inline-block w-3 h-0.5 bg-cyan-400 align-middle mr-1"></span>BE Trigger</span>
+              <span><span class="inline-block w-3 h-0.5 bg-yellow-400 align-middle mr-1"></span>+0.10R BE Lock</span>
+              <span><span class="inline-block w-3 h-0.5 bg-amber-500 align-middle mr-1"></span>40% TP Lock</span>
+              <span><span class="inline-block w-3 h-0.5 bg-emerald-400 align-middle mr-1"></span>Target (TP)</span>
+            </div>
+          </div>
+          <svg id="sim-chart-svg" viewBox="0 0 820 380" class="w-full h-80 bg-gray-950 rounded"></svg>
+        </div>
+
+        <div class="bg-gray-900/90 rounded-lg border border-gray-800 p-3 flex flex-col">
+          <div class="text-xs font-bold text-white mb-2 flex items-center justify-between">
+            <span>Step-by-Step SL / BE / TP Event Log</span>
+            <span class="text-2xs font-mono text-gray-400">Bot Exact Rules</span>
+          </div>
+          <div id="sim-events" class="space-y-1.5 text-2xs font-mono overflow-y-auto max-h-80 pr-1"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const fmt = (n) => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const fmtPx = (v) => {
@@ -725,10 +894,13 @@
         const tpMovePct = entry > 0 ? (Math.abs(tp - entry) / entry) * lev * 100 : 0;
         const tpEstInr = margin * (tpMovePct / 100);
 
+        const initSl = Number(p.initial_stop_loss || sl);
         const slMoveToProfit = isLong ? (sl > entry) : (sl < entry);
-        const isLocked = Boolean(p.breakeven_locked) || slMoveToProfit;
+        const isStage3 = Boolean(p.stage3_locked);
+        const isLocked = isStage3 || Boolean(p.breakeven_locked) || slMoveToProfit;
         const slRoiPct = entry > 0 ? ((isLong ? (sl - entry) : (entry - sl)) / entry) * lev * 100 : 0;
         const slInr = margin * (slRoiPct / 100);
+        const initSlHint = (isLocked && Math.abs(initSl - sl) > 1e-8) ? ` <span class="text-gray-500">(Init $${fmtPx(initSl)})</span>` : "";
 
         // Slider track math: keep Entry clearly centered-left when profit-locked, else proportional SL -> Entry -> TP
         const tpDist = Math.max(1e-9, Math.abs(tp - entry));
@@ -749,7 +921,7 @@
         if (isLocked) {
           const favLock = isLong ? (sl - entry) : (entry - sl);
           const lockPos = Math.max(entryPos + 1, Math.min(98, entryPos + Math.max(0, Math.min(1, favLock / tpDist)) * (100 - entryPos)));
-          lockTickHtml = `<div title="Locked Stop: $${fmtPx(sl)}" style="position:absolute;left:${lockPos.toFixed(2)}%;top:-3px;bottom:-3px;width:3px;background:#facc15;border-radius:2px;z-index:3;"></div>`;
+          lockTickHtml = `<div title="${isStage3 ? 'Stage-3 Lock Stop' : 'Locked BE Stop'}: $${fmtPx(sl)}" style="position:absolute;left:${lockPos.toFixed(2)}%;top:-3px;bottom:-3px;width:3px;background:${isStage3 ? '#34d399' : '#facc15'};border-radius:2px;z-index:3;"></div>`;
         }
 
         const fillLeft = isProfit ? entryPos : curPos;
@@ -759,18 +931,25 @@
         const pnlBadgeCls = isProfit
           ? "bg-emerald-900/50 text-emerald-300 border border-emerald-500/40"
           : "bg-red-900/50 text-red-300 border border-red-500/40";
-        const lockBadgeHtml = isLocked
-          ? `<span class="px-2 py-0.5 rounded text-xs font-bold bg-yellow-900/40 text-yellow-300 border border-yellow-500/40"><i class="fas fa-lock mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% LOCKED</span>`
-          : `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-gray-800 text-gray-300 border border-gray-700"><i class="fas fa-shield-alt mr-1 text-amber-400"></i>SL $${fmtPx(sl)}</span>`;
+        const lockLabel = isStage3 ? "STAGE-3 40% LOCK" : "BE LOCK +0.10R";
+        const lockBadgeHtml = isStage3
+          ? `<span class="px-2 py-0.5 rounded text-xs font-bold bg-emerald-900/50 text-emerald-300 border border-emerald-500/40"><i class="fas fa-shield-alt mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% ${lockLabel}</span>`
+          : (isLocked
+            ? `<span class="px-2 py-0.5 rounded text-xs font-bold bg-yellow-900/40 text-yellow-300 border border-yellow-500/40"><i class="fas fa-lock mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% ${lockLabel}</span>`
+            : `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-gray-800 text-gray-300 border border-gray-700"><i class="fas fa-shield-alt mr-1 text-amber-400"></i>SL $${fmtPx(sl)}</span>`);
 
-        const leftFooterTop = isLocked
-          ? `<span class="text-yellow-400 font-bold"><i class="fas fa-lock mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% Lock</span>`
-          : `<span class="text-red-400 font-bold"><i class="fas fa-shield-alt mr-1"></i>SL ${slRoiPct.toFixed(1)}% (-₹${fmt(Math.abs(slInr))})</span>`;
-        const leftFooterSub = `<div class="${isLocked ? 'text-yellow-300' : 'text-red-300'} font-mono font-bold">$${fmtPx(sl)}</div>`;
+        const leftFooterTop = isStage3
+          ? `<span class="text-emerald-400 font-bold"><i class="fas fa-shield-alt mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% Stage-3 Lock</span>`
+          : (isLocked
+            ? `<span class="text-yellow-400 font-bold"><i class="fas fa-lock mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% BE Lock</span>`
+            : `<span class="text-red-400 font-bold"><i class="fas fa-shield-alt mr-1"></i>SL ${slRoiPct.toFixed(1)}% (-₹${fmt(Math.abs(slInr))})</span>`);
+        const leftFooterSub = `<div class="${isStage3 ? 'text-emerald-300' : (isLocked ? 'text-yellow-300' : 'text-red-300')} font-mono font-bold">$${fmtPx(sl)}</div>`;
 
-        const lockInfoHtml = isLocked
-          ? `<span class="text-gray-400"> • Profit Lock: </span><span class="text-yellow-300 font-bold"><i class="fas fa-lock mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% ($${fmtPx(sl)})</span>`
-          : `<span class="text-gray-400"> • Stop Loss: </span><span class="text-red-400 font-bold">$${fmtPx(sl)} (${slRoiPct.toFixed(1)}% / -₹${fmt(Math.abs(slInr))})</span>`;
+        const lockInfoHtml = isStage3
+          ? `<span class="text-gray-400"> • Stage-3 Lock: </span><span class="text-emerald-300 font-bold"><i class="fas fa-shield-alt mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% ($${fmtPx(sl)})</span>${initSlHint}`
+          : (isLocked
+            ? `<span class="text-gray-400"> • BE Lock: </span><span class="text-yellow-300 font-bold"><i class="fas fa-lock mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% ($${fmtPx(sl)})</span>${initSlHint}`
+            : `<span class="text-gray-400"> • Stop Loss: </span><span class="text-red-400 font-bold">$${fmtPx(sl)} (${slRoiPct.toFixed(1)}% / -₹${fmt(Math.abs(slInr))})</span>`);
 
         return `
           <div class="pos-card ${isLong ? 'pos-card-long' : 'pos-card-short'} p-4">
@@ -910,8 +1089,11 @@
       const sel = document.getElementById("sel-run-id");
       const prevVal = sel.value;
       const runLabel = (r) => {
+        if (r.run_id === "RUN_5210B9415243" || (r.strategy_id || "").includes("LOCK70_40")) {
+          return `Safe 3e + Stage-3 Lock (Active Live | 70%→40% TP | DD 15.8%, 71.4% WR, PF 3.33) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
         if (r.run_id === "RUN_CECDBCDEF6FE" || (r.strategy_id || "").includes("SAFE3E")) {
-          return `Safe Champion 3e (Active Live | 9/9 Green, DD 22.7%, PF 3.41) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+          return `Safe Champion 3e (Base | 9/9 Green, DD 22.7%, PF 3.41) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
         }
         if (r.run_id === "RUN_8B2C81649B8B" || r.run_id === "RUN_000F1CDAA747" || (r.strategy_id || "").includes("SOL45_ORIGTP_BE")) {
           return `${r.run_label || 'Variant B High-WR'} | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
@@ -976,7 +1158,7 @@
         return `${r.coin_symbol} ${r.timeframe} | ${r.strategy_id} | Net ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
       };
       const priorityOrder = [
-        "RUN_CECDBCDEF6FE", "RUN_539CF57A863D", "RUN_8B2C81649B8B", "RUN_2837682DD99F", "RUN_000F1CDAA747", "RUN_55403F42B122",
+        "RUN_5210B9415243", "RUN_CECDBCDEF6FE", "RUN_539CF57A863D", "RUN_8B2C81649B8B", "RUN_2837682DD99F", "RUN_000F1CDAA747", "RUN_55403F42B122",
         "RUN_78CD49BCE94A", "RUN_2550A86BBAE5", "RUN_9BFB521E3359", "RUN_03E91DA9329B", "RUN_1E9C404BC10D", "RUN_6CBB4205A6BE", "RUN_7FD8214C8A9E",
         "RUN_A7EFEFC84518", "RUN_99DD0D952387", "RUN_B397295648BA", "RUN_EB89709317C7",
         "RUN_6F2939C9316A", "RUN_BD561268A6F3", "RUN_FA1BA98177A9", "RUN_A0DA8D09EAEB",
@@ -1183,6 +1365,13 @@
     let tradeTotalPages = 1;
 
     const getTaxMode = () => (document.getElementById("sel-tax-mode") || {}).value || "115bbh";
+    const getSimMargin = () => (document.getElementById("sel-sim-margin") || {}).value || "";
+
+    function onSimMarginChange() {
+      loadRunReports();
+      loadBacktestTrades();
+      if (activeSubTab === "trades") loadSub3Data();
+    }
 
     function selectStrategyMode(runId) {
       if (!runId || runId === "OTHER") return;
@@ -1284,13 +1473,15 @@
       const runId = document.getElementById("sel-run-id").value;
       if (!runId) return;
       const tm = getTaxMode();
+      const sm = getSimMargin();
+      const smQs = sm ? `&sim_margin=${encodeURIComponent(sm)}` : "";
       const [dd, rep] = await Promise.all([
-        fetch(`/api/backtest/drilldown/${runId}?day_page=1&day_size=30&tax_mode=${encodeURIComponent(tm)}`).then(r => r.json()),
+        fetch(`/api/backtest/drilldown/${runId}?day_page=1&day_size=30&tax_mode=${encodeURIComponent(tm)}${smQs}`).then(r => r.json()),
         fetch(`/api/backtest/reports/${runId}`).then(r => r.json()),
       ]);
       reportData = dd;
       const run = dd.run || {};
-      const startCap = Number(run.initial_capital_inr || 30000);
+      const startCap = Number(run.effective_start_capital_inr || run.initial_capital_inr || 30000);
       const effTax = Number(run.effective_tax_inr !== undefined ? run.effective_tax_inr : (run.estimated_tax_inr || 0));
       const effNet = Number(run.effective_net_pocket_inr !== undefined ? run.effective_net_pocket_inr : (run.final_net_profit_inr || 0));
       const isAutoChamp = (run.strategy_id || "").includes("PORTFOLIO_AUTO_CHAMPION");
@@ -1346,13 +1537,17 @@
         </div>`;
 
       const yrs = dd.yearly || [];
+      const yTot = dd.yearly_totals || {};
       const yrCount = Math.max(1, yrs.length);
       const finNet = effNet;
       const annNet = finNet / yrCount;
       const moNet = finNet / Math.max(1, (dd.monthly || []).length || (yrCount * 12));
+      const simNote = Number(dd.sim_margin_inr || 0) > 0
+        ? `Sim ₹${Number(dd.sim_margin_inr).toLocaleString("en-IN")}/trade • Peak Wallet ₹${Math.round(yTot.peak_margin_inr || 0).toLocaleString("en-IN")} (${yTot.peak_slots || 1} slots)`
+        : `₹${fmt(startCap)} Base • ${run.total_trades || 0} Trades`;
       document.getElementById("bot4-cum-net").innerText = `${finNet >= 0 ? '+' : ''}₹${fmt(finNet)}`;
       document.getElementById("bot4-cum-net").className = `text-lg font-bold mt-1 ${finNet >= 0 ? 'text-green-400' : 'text-red-400'}`;
-      document.getElementById("bot4-cum-sub").innerText = `₹${fmt(startCap)} Base • ${run.total_trades || 0} Trades`;
+      document.getElementById("bot4-cum-sub").innerText = simNote;
       document.getElementById("bot4-ann-net").innerText = `${annNet >= 0 ? '+' : ''}₹${fmt(annNet)} / yr`;
       document.getElementById("bot4-ann-roi").innerText = `~${((annNet / startCap) * 100).toFixed(1)}% Annual ROI`;
       document.getElementById("bot4-mo-net").innerText = `${moNet >= 0 ? '+' : ''}₹${fmt(moNet)} / mo`;
@@ -1380,14 +1575,58 @@
       ).join("") || `<tr><td colspan="5" class="text-gray-500 text-center">No wick forensics in this run</td></tr>`;
     }
 
+    function fmtMarginCell(r) {
+      const pkM = Number(r.peak_margin_inr || r.max_margin_inr || 0);
+      const pkS = Number(r.peak_slots || 1);
+      const totM = Number(r.total_margin_inr || 0);
+      const avgM = Number(r.avg_margin_inr || 0);
+      const lev = Number(r.avg_leverage || 0);
+      return `<span class="font-bold text-indigo-300">Peak ₹${Math.round(pkM).toLocaleString('en-IN')} (${pkS} slot${pkS===1?'':'s'})</span><span class="text-3xs text-gray-400 block">Tot ₹${Math.round(totM).toLocaleString('en-IN')} • ₹${Math.round(avgM).toLocaleString('en-IN')}×${lev.toFixed(1)}x</span>`;
+    }
+
+    function fmtDateWithDay(d) {
+      if (!d) return "-";
+      const dt = new Date(`${d}T00:00:00Z`);
+      const wd = isNaN(dt.getTime()) ? "" : dt.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+      return wd ? `${d} (${wd})` : d;
+    }
+
+    function downloadActiveRunCsv() {
+      const runId = document.getElementById("sel-run-id")?.value;
+      if (!runId) return;
+      const sm = getSimMargin();
+      window.open(`/api/backtest/export/${encodeURIComponent(runId)}?tax_mode=${encodeURIComponent(getTaxMode())}${sm ? `&sim_margin=${encodeURIComponent(sm)}` : ""}`, "_blank");
+    }
+
     function renderYearlyMatrixTable() {
       const yrs = (reportData && reportData.yearly) || [];
+      const yTot = (reportData && reportData.yearly_totals) || null;
       const tbody = document.getElementById("tbl-yearly");
+      const tfoot = document.getElementById("tbl-yearly-foot");
       if (!yrs.length) {
-        tbody.innerHTML = `<tr><td colspan="11" class="p-4 text-center text-gray-500">No yearly records</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="13" class="p-4 text-center text-gray-500">No yearly records</td></tr>`;
+        if (tfoot) tfoot.innerHTML = "";
         return;
       }
       let html = "";
+      if (Number(yrs[0].year) > 2017) {
+        html += `
+          <tr class="bg-gray-900/50 text-gray-400 text-2xs">
+            <td class="p-2.5 font-bold whitespace-nowrap">2017 (Warmup)</td>
+            <td class="p-2.5">0 <span class="text-3xs block">EMA200 Init (Aug–Dec)</span></td>
+            <td class="p-2.5">-</td>
+            <td class="p-2.5">-</td>
+            <td class="p-2.5">Warmup bars</td>
+            <td class="p-2.5">₹0.00</td>
+            <td class="p-2.5">₹0.00</td>
+            <td class="p-2.5">₹0.00</td>
+            <td class="p-2.5">₹0.00</td>
+            <td class="p-2.5">₹0.00</td>
+            <td class="p-2.5 font-bold">₹0.00</td>
+            <td class="p-2.5">0%</td>
+            <td class="p-2.5 text-right text-3xs text-gray-500">Warmup</td>
+          </tr>`;
+      }
       yrs.forEach(y => {
         const isExp = String(expandedInlineYear) === String(y.year);
         html += `
@@ -1404,8 +1643,9 @@
             </td>
             <td class="p-2.5 whitespace-nowrap text-2xs">
               <span class="text-green-400 font-semibold">🎯 ${y.tp_hits} TP</span>
-              <span class="text-red-400 font-semibold ml-1.5">🛑 ${y.sl_hits} SL</span>
+              ${Number(y.lock_hits || 0) > 0 ? `<span class="text-yellow-300 font-semibold ml-1.5">🟠 ${y.lock_hits} L40</span>` : ""}
               ${Number(y.be_hits || 0) > 0 ? `<span class="text-blue-400 font-semibold ml-1.5">🛡️ ${y.be_hits} BE</span>` : ""}
+              <span class="text-red-400 font-semibold ml-1.5">🛑 ${y.sl_hits} SL</span>
             </td>
             <td class="p-2.5 whitespace-nowrap text-2xs">
               <span class="text-green-300">TP: ${fmtHrs(y.avg_tp_hours)}</span>
@@ -1414,6 +1654,7 @@
             <td class="p-2.5 text-2xs text-gray-300 max-w-xs truncate" title="${y.unique_coins || ''}">
               <span class="px-1.5 py-0.5 rounded bg-gray-800 border border-gray-700 text-3xs">${y.unique_coins || '-'}</span>
             </td>
+            <td class="p-2.5 whitespace-nowrap text-2xs">${fmtMarginCell(y)}</td>
             <td class="p-2.5 text-gray-300">₹${fmt(y.expenses_inr)}</td>
             <td class="p-2.5 text-yellow-400">₹${fmt(y.tds_inr)}</td>
             <td class="p-2.5 ${y.net_pnl_inr >= 0 ? 'text-gray-200' : 'text-red-400'}">
@@ -1435,6 +1676,24 @@
           <tr id="yr-drawer-${y.year}" class="${isExp ? '' : 'hidden'} bg-gray-950 border-y border-indigo-900/60"></tr>`;
       });
       tbody.innerHTML = html;
+      if (tfoot && yTot) {
+        tfoot.innerHTML = `
+          <tr class="font-bold text-white bg-indigo-950/40">
+            <td class="p-2.5 whitespace-nowrap text-indigo-300">TOTAL (2017–${yrs[yrs.length-1].year})<span class="text-3xs text-gray-400 font-normal block">${yrs.length} Active Years</span></td>
+            <td class="p-2.5 whitespace-nowrap">${yTot.trades}<span class="text-3xs text-gray-300 block">${yTot.wins}W / ${yTot.losses}L (${yTot.win_rate_pct}%)</span></td>
+            <td class="p-2.5 whitespace-nowrap text-2xs"><span class="text-green-400">🎯 ${yTot.tp_hits} TP</span>${Number(yTot.lock_hits||0)>0 ? ` <span class="text-yellow-300 ml-1">🟠 ${yTot.lock_hits} L40</span>`:''} <span class="text-blue-400 ml-1">🛡️ ${yTot.be_hits||0} BE</span> <span class="text-red-400 ml-1">🛑 ${yTot.sl_hits} SL</span></td>
+            <td class="p-2.5 whitespace-nowrap text-2xs"><span class="text-green-300">TP: ${fmtHrs(yTot.avg_tp_hours)}</span><span class="text-red-300 block">SL: ${fmtHrs(yTot.avg_sl_hours)}</span></td>
+            <td class="p-2.5 text-2xs text-gray-300">${yTot.unique_coins || '-'}</td>
+            <td class="p-2.5 whitespace-nowrap text-2xs">${fmtMarginCell(yTot)}</td>
+            <td class="p-2.5 text-gray-200">₹${fmt(yTot.expenses_inr)}</td>
+            <td class="p-2.5 text-yellow-400">₹${fmt(yTot.tds_inr)}</td>
+            <td class="p-2.5 ${yTot.net_pnl_inr>=0?'text-white':'text-red-400'}">${yTot.net_pnl_inr>=0?'+':''}₹${fmt(yTot.net_pnl_inr)}</td>
+            <td class="p-2.5 text-red-400">₹${fmt(yTot.tax_inr)}</td>
+            <td class="p-2.5 whitespace-nowrap ${yTot.net_post_tax_inr>=0?'text-green-400':'text-red-400'}">${yTot.net_post_tax_inr>=0?'+':''}₹${fmt(yTot.net_post_tax_inr)}</td>
+            <td class="p-2.5 ${yTot.annual_roi_pct>=0?'text-green-400':'text-red-400'}">${yTot.annual_roi_pct>=0?'+':''}${yTot.annual_roi_pct}%</td>
+            <td class="p-2.5 text-right whitespace-nowrap"><button onclick="downloadActiveRunCsv()" class="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-600 text-white rounded text-3xs font-bold"><i class="fas fa-download mr-1"></i>CSV</button></td>
+          </tr>`;
+      }
       if (expandedInlineYear) loadInlineYearMonths(expandedInlineYear);
     }
 
@@ -1447,27 +1706,30 @@
       const runId = document.getElementById("sel-run-id").value;
       const drawer = document.getElementById(`yr-drawer-${year}`);
       if (!drawer || !runId) return;
-      drawer.innerHTML = `<td colspan="12" class="p-4 text-center text-gray-400 text-xs"><i class="fas fa-spinner fa-spin mr-2 text-indigo-400"></i>Loading Months for ${year}...</td>`;
-      const dd = await fetch(`/api/backtest/drilldown/${runId}?year=${year}&day_size=30&tax_mode=${encodeURIComponent(getTaxMode())}`).then(r => r.json());
+      drawer.innerHTML = `<td colspan="13" class="p-4 text-center text-gray-400 text-xs"><i class="fas fa-spinner fa-spin mr-2 text-indigo-400"></i>Loading Months for ${year}...</td>`;
+      const sm = getSimMargin();
+      const dd = await fetch(`/api/backtest/drilldown/${runId}?year=${year}&day_size=30&tax_mode=${encodeURIComponent(getTaxMode())}${sm ? `&sim_margin=${encodeURIComponent(sm)}` : ""}`).then(r => r.json());
       const months = dd.monthly || [];
+      const mTot = dd.monthly_totals || {};
       drawer.innerHTML = `
-        <td colspan="12" class="p-4">
+        <td colspan="13" class="p-4">
           <div class="bg-gray-900 rounded-lg p-3.5 border border-indigo-900/60 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-gray-800">
-              <span class="text-xs font-bold text-white"><i class="fas fa-calendar text-green-400 mr-1.5"></i> ${year} Monthly Breakdown (Click any Month to inspect Days &amp; Paginated Trades)</span>
+              <span class="text-xs font-bold text-white"><i class="fas fa-calendar text-green-400 mr-1.5"></i> ${year} Monthly Breakdown (Month • YYYY-MM — Click any Month for Days &amp; Trades)</span>
               <button onclick="selectYearAndOpenMonthly('${year}')" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-3xs font-bold">Open Full Month Chart View ↗</button>
             </div>
             <div class="overflow-x-auto rounded border border-gray-800">
               <table class="w-full text-left text-2xs font-mono">
                 <thead class="bg-gray-800 text-gray-400 uppercase text-3xs">
-                  <tr><th>MONTH</th><th>TRADES (W/L)</th><th>TP / SL / BE</th><th>WINS (+) / SL (-)</th><th>GROSS (W-L)</th><th>COSTS ₹</th><th>PRE-TAX ₹</th><th>31.2% TAX</th><th>TRUE NET POCKET</th><th class="text-right">INSPECT</th></tr>
+                  <tr><th>MONTH (YYYY-MM)</th><th>TRADES (W/L)</th><th>TP / LOCK / BE / SL</th><th>MARGIN USED</th><th>WINS (+) / SL (-)</th><th>GROSS (W-L)</th><th>COSTS ₹</th><th>PRE-TAX ₹</th><th>31.2% TAX</th><th>TRUE NET POCKET</th><th class="text-right">INSPECT</th></tr>
                 </thead>
                 <tbody class="divide-y divide-gray-800">
                   ${months.map(m => `
                     <tr onclick="toggleMonthInnerTrades('${m.month_key}', 'yr-${m.month_key}', event)" class="hover:bg-gray-800/60 cursor-pointer">
-                      <td class="p-2 font-bold text-indigo-300">${fmtMonthName(m.month_key)}</td>
+                      <td class="p-2 font-bold text-indigo-300">${fmtMonthName(m.month_key)} <span class="text-3xs text-gray-500">(${m.month_key})</span></td>
                       <td class="p-2">${m.trades} (${m.wins}W/${m.losses}L • ${m.win_rate_pct}%)</td>
-                      <td class="p-2">🎯 ${m.tp_hits} • 🛑 ${m.sl_hits}${m.be_hits>0 ? ` • 🛡️ ${m.be_hits}` : ''}</td>
+                      <td class="p-2">🎯 ${m.tp_hits}${Number(m.lock_hits||0)>0 ? ` • 🟠 ${m.lock_hits}` : ''} • 🛡️ ${m.be_hits||0} • 🛑 ${m.sl_hits}</td>
+                      <td class="p-2 whitespace-nowrap">${fmtMarginCell(m)}</td>
                       <td class="p-2 whitespace-nowrap"><span class="text-green-400">+₹${fmt(m.gross_wins_inr)}</span> <span class="text-gray-500">/</span> <span class="text-red-400">₹${fmt(m.gross_losses_inr)}</span></td>
                       <td class="p-2 ${m.gross_pnl_inr>=0?'text-green-400':'text-red-400'}">₹${fmt(m.gross_pnl_inr)}</td>
                       <td class="p-2 text-gray-300">₹${fmt(m.expenses_inr)}</td>
@@ -1479,6 +1741,21 @@
                     <tr id="drawer-yr-${m.month_key}" class="hidden bg-gray-950 border-y border-indigo-900/50"></tr>
                   `).join("")}
                 </tbody>
+                <tfoot class="bg-indigo-950/40 border-t-2 border-indigo-500/70 font-bold text-white">
+                  <tr>
+                    <td class="p-2 text-indigo-300">TOTAL (${year} • ${months.length} Mo)</td>
+                    <td class="p-2">${mTot.trades||0} (${mTot.wins||0}W/${mTot.losses||0}L • ${mTot.win_rate_pct||0}%)</td>
+                    <td class="p-2">🎯 ${mTot.tp_hits||0}${Number(mTot.lock_hits||0)>0 ? ` • 🟠 ${mTot.lock_hits}` : ''} • 🛡️ ${mTot.be_hits||0} • 🛑 ${mTot.sl_hits||0}</td>
+                    <td class="p-2 whitespace-nowrap">${fmtMarginCell(mTot)}</td>
+                    <td class="p-2 whitespace-nowrap"><span class="text-green-400">+₹${fmt(mTot.gross_wins_inr)}</span> / <span class="text-red-400">₹${fmt(mTot.gross_losses_inr)}</span></td>
+                    <td class="p-2 ${(mTot.gross_pnl_inr||0)>=0?'text-green-400':'text-red-400'}">₹${fmt(mTot.gross_pnl_inr)}</td>
+                    <td class="p-2">₹${fmt(mTot.expenses_inr)}</td>
+                    <td class="p-2">${(mTot.net_pnl_inr||0)>=0?'+':''}₹${fmt(mTot.net_pnl_inr)}</td>
+                    <td class="p-2 text-red-400">₹${fmt(mTot.tax_inr)}</td>
+                    <td class="p-2 ${(mTot.net_post_tax_inr||0)>=0?'text-green-400':'text-red-400'}">${(mTot.net_post_tax_inr||0)>=0?'+':''}₹${fmt(mTot.net_post_tax_inr)}</td>
+                    <td class="p-2 text-right text-3xs text-gray-400">Year Sum</td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
           </div>
@@ -1494,14 +1771,16 @@
     async function onMonthlyYearSelect(year) {
       const runId = document.getElementById("sel-run-id").value;
       if (!runId || !year) return;
-      const dd = await fetch(`/api/backtest/drilldown/${runId}?year=${year}&day_size=30&tax_mode=${encodeURIComponent(getTaxMode())}`).then(r => r.json());
+      const sm = getSimMargin();
+      const dd = await fetch(`/api/backtest/drilldown/${runId}?year=${year}&day_size=30&tax_mode=${encodeURIComponent(getTaxMode())}${sm ? `&sim_margin=${encodeURIComponent(sm)}` : ""}`).then(r => r.json());
       const yrObj = (dd.yearly || []).find(y => String(y.year) === String(year)) || {};
       const months = dd.monthly || [];
+      const mTot = dd.monthly_totals || {};
 
       document.getElementById("monthly-summary-badges").innerHTML = `
         <span class="px-2.5 py-1 bg-gray-800 text-gray-300 rounded border border-gray-700">Trades: <strong class="text-white">${yrObj.trades || 0}</strong></span>
         <span class="px-2.5 py-1 bg-gray-800 text-gray-300 rounded border border-gray-700">Win Rate: <strong class="text-green-400">${yrObj.win_rate_pct || 0}%</strong></span>
-        <span class="px-2.5 py-1 bg-gray-800 text-gray-300 rounded border border-gray-700">Avg TP/SL: <strong class="text-indigo-300">${fmtHrs(yrObj.avg_tp_hours)} / ${fmtHrs(yrObj.avg_sl_hours)}</strong></span>
+        <span class="px-2.5 py-1 bg-gray-800 text-gray-300 rounded border border-gray-700">Peak Margin: <strong class="text-indigo-300">₹${Math.round(yrObj.peak_margin_inr||0).toLocaleString('en-IN')} (${yrObj.peak_slots||1} slots)</strong></span>
         <span class="px-2.5 py-1 bg-gray-800 text-gray-300 rounded border border-gray-700">True Net Pocket: <strong class="${(yrObj.net_post_tax_inr||0)>=0?'text-green-400':'text-red-400'}">₹${fmt(yrObj.net_post_tax_inr)}</strong></span>
         <span class="px-2.5 py-1 bg-gray-800 text-yellow-300 rounded border border-gray-700">ROI: <strong>${yrObj.annual_roi_pct || 0}%</strong></span>`;
 
@@ -1511,9 +1790,10 @@
           <td class="p-2.5 font-bold whitespace-nowrap"><span class="text-indigo-400">${fmtMonthName(m.month_key)}</span><span class="text-3xs text-gray-400 block">${m.month_key}</span></td>
           <td class="p-2.5 whitespace-nowrap"><span class="font-bold text-white">${m.trades}</span><span class="text-3xs text-gray-400 block">${m.wins}W / ${m.losses}L (${m.longs}L/${m.shorts}S)</span></td>
           <td class="p-2.5 font-bold ${m.win_rate_pct>=50?'text-green-400':'text-yellow-400'}">${m.win_rate_pct}%</td>
-          <td class="p-2.5 whitespace-nowrap text-2xs"><span class="text-green-400">🎯 ${m.tp_hits} TP</span> <span class="text-red-400 ml-1">🛑 ${m.sl_hits} SL</span>${m.be_hits>0 ? ` <span class="text-blue-400 ml-1">🛡️ ${m.be_hits}</span>`:''}</td>
+          <td class="p-2.5 whitespace-nowrap text-2xs"><span class="text-green-400">🎯 ${m.tp_hits} TP</span>${Number(m.lock_hits||0)>0 ? ` <span class="text-yellow-300 ml-1">🟠 ${m.lock_hits} L40</span>`:''}${m.be_hits>0 ? ` <span class="text-blue-400 ml-1">🛡️ ${m.be_hits} BE</span>`:''} <span class="text-red-400 ml-1">🛑 ${m.sl_hits} SL</span></td>
           <td class="p-2.5 text-2xs whitespace-nowrap"><span class="text-green-300">${fmtHrs(m.avg_tp_hours)}</span> / <span class="text-red-300">${fmtHrs(m.avg_sl_hours)}</span></td>
           <td class="p-2.5 text-2xs text-gray-300 max-w-xs truncate"><span class="px-1.5 py-0.5 rounded bg-gray-800 border border-gray-700 text-3xs">${m.unique_coins || '-'}</span></td>
+          <td class="p-2.5 whitespace-nowrap text-2xs">${fmtMarginCell(m)}</td>
           <td class="p-2.5 whitespace-nowrap text-2xs"><span class="text-green-400">+₹${fmt(m.gross_wins_inr)}</span> <span class="text-gray-500">/</span> <span class="text-red-400">₹${fmt(m.gross_losses_inr)}</span></td>
           <td class="p-2.5 ${m.gross_pnl_inr>=0?'text-green-400':'text-red-400'}">₹${fmt(m.gross_pnl_inr)}</td>
           <td class="p-2.5 text-gray-300">₹${fmt(m.expenses_inr)}</td>
@@ -1528,7 +1808,29 @@
           </td>
         </tr>
         <tr id="drawer-mo-${m.month_key}" class="hidden bg-gray-950 border-y border-indigo-900/60"></tr>
-      `).join("") || `<tr><td colspan="14" class="p-4 text-center text-gray-500">No monthly data for ${year}</td></tr>`;
+      `).join("") || `<tr><td colspan="15" class="p-4 text-center text-gray-500">No monthly data for ${year}</td></tr>`;
+
+      const mFoot = document.getElementById("tbl-monthly-foot");
+      if (mFoot && months.length) {
+        mFoot.innerHTML = `
+          <tr class="font-bold text-white bg-indigo-950/40">
+            <td class="p-2.5 text-indigo-300">TOTAL (${year} • ${months.length} Mo)</td>
+            <td class="p-2.5">${mTot.trades||0}<span class="text-3xs text-gray-300 block">${mTot.wins||0}W / ${mTot.losses||0}L</span></td>
+            <td class="p-2.5 text-cyan-300">${mTot.win_rate_pct||0}%</td>
+            <td class="p-2.5 whitespace-nowrap text-2xs"><span class="text-green-400">🎯 ${mTot.tp_hits||0}</span> <span class="text-blue-400 ml-1">🛡️ ${mTot.be_hits||0}</span> <span class="text-red-400 ml-1">🛑 ${mTot.sl_hits||0}</span></td>
+            <td class="p-2.5 text-2xs">${fmtHrs(mTot.avg_tp_hours)} / ${fmtHrs(mTot.avg_sl_hours)}</td>
+            <td class="p-2.5 text-2xs text-gray-300">${mTot.unique_coins || '-'}</td>
+            <td class="p-2.5 whitespace-nowrap text-2xs">${fmtMarginCell(mTot)}</td>
+            <td class="p-2.5 text-2xs"><span class="text-green-400">+₹${fmt(mTot.gross_wins_inr)}</span> / <span class="text-red-400">₹${fmt(mTot.gross_losses_inr)}</span></td>
+            <td class="p-2.5 ${(mTot.gross_pnl_inr||0)>=0?'text-green-400':'text-red-400'}">₹${fmt(mTot.gross_pnl_inr)}</td>
+            <td class="p-2.5">₹${fmt(mTot.expenses_inr)}</td>
+            <td class="p-2.5">${(mTot.net_pnl_inr||0)>=0?'+':''}₹${fmt(mTot.net_pnl_inr)}</td>
+            <td class="p-2.5 text-red-400">₹${fmt(mTot.tax_inr)}</td>
+            <td class="p-2.5 ${(mTot.net_post_tax_inr||0)>=0?'text-green-400':'text-red-400'}">${(mTot.net_post_tax_inr||0)>=0?'+':''}₹${fmt(mTot.net_post_tax_inr)}</td>
+            <td class="p-2.5 ${(mTot.monthly_roi_pct||0)>=0?'text-green-400':'text-red-400'}">${(mTot.monthly_roi_pct||0)>=0?'+':''}${mTot.monthly_roi_pct||0}%</td>
+            <td class="p-2.5 text-right"><button onclick="openMonthInSub3('${months[0]?.month_key?.slice(0,4)||''}', '')" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 text-white rounded text-3xs font-bold">All ${year} Days ↗</button></td>
+          </tr>`;
+      } else if (mFoot) { mFoot.innerHTML = ""; }
     }
 
     function toggleMonthInnerTrades(monthKey, domKey, evt) {
@@ -1549,9 +1851,11 @@
       drawer.innerHTML = `<td colspan="14" class="p-4 text-center text-gray-400 text-xs"><i class="fas fa-spinner fa-spin mr-2 text-indigo-400"></i>Loading days &amp; trades for ${monthKey} (Limit ${limit})...</td>`;
 
       const tm = encodeURIComponent(getTaxMode());
+      const sm = getSimMargin();
+      const smQs = sm ? `&sim_margin=${encodeURIComponent(sm)}` : "";
       const [ddDays, trRes] = await Promise.all([
-        fetch(`/api/backtest/drilldown/${runId}?month=${encodeURIComponent(monthKey)}&day_page=1&day_size=35&tax_mode=${tm}`).then(r => r.json()),
-        fetch(`/api/backtest/trades?run_id=${encodeURIComponent(runId)}&month=${encodeURIComponent(monthKey)}&date=${encodeURIComponent(dayFilter)}&page=${page}&page_size=${limit}&tax_mode=${tm}`).then(r => r.json()),
+        fetch(`/api/backtest/drilldown/${runId}?month=${encodeURIComponent(monthKey)}&day_page=1&day_size=35&tax_mode=${tm}${smQs}`).then(r => r.json()),
+        fetch(`/api/backtest/trades?run_id=${encodeURIComponent(runId)}&month=${encodeURIComponent(monthKey)}&date=${encodeURIComponent(dayFilter)}&page=${page}&page_size=${limit}&tax_mode=${tm}${smQs}`).then(r => r.json()),
       ]);
       const days = ddDays.daily || [];
       const trades = trRes.trades || [];
@@ -1610,7 +1914,8 @@
       const pocket = Number(t.net_in_pocket_inr !== undefined ? t.net_in_pocket_inr : (Number(t.net_pnl_inr||0) - tax31));
       const isTp = (t.exit_reason || "").includes("TP");
       const isSl = (t.exit_reason || "").includes("SL");
-      const badgeCls = isTp ? "bg-green-950 text-green-300 border-green-800" : (isSl ? "bg-red-950 text-red-300 border-red-800" : "bg-blue-950 text-blue-300 border-blue-800");
+      const isS3 = (t.exit_reason || "").includes("PROFIT_LOCK");
+      const badgeCls = isTp ? "bg-green-950 text-green-300 border-green-800" : (isSl ? "bg-red-950 text-red-300 border-red-800" : (isS3 ? "bg-amber-950 text-amber-300 border-amber-700" : "bg-blue-950 text-blue-300 border-blue-800"));
       return `
         <tr class="hover:bg-gray-800/60 transition">
           <td class="p-2 whitespace-nowrap">${seqNum ? `<span class="text-gray-400">#${seqNum}</span> ` : ""}<strong class="text-white">${t.trade_id}</strong></td>
@@ -1643,7 +1948,7 @@
     function setSub3ExitFilter(val) {
       sub3State.exit_reason = val;
       sub3State.page = 1;
-      ["ALL", "TP_HIT", "SL_HIT", "BREAKEVEN_LOCK"].forEach(k => {
+      ["ALL", "TP_HIT", "SL_HIT", "BREAKEVEN_LOCK", "PROFIT_LOCK_40"].forEach(k => {
         const el = document.getElementById(`sub3-pill-${k}`);
         if (!el) return;
         const active = (k === (val || "ALL"));
@@ -1681,14 +1986,15 @@
       const runId = document.getElementById("sel-run-id").value;
       if (!runId) return;
       const tm = getTaxMode();
+      const sm = getSimMargin();
       const dqs = new URLSearchParams({
         year: sub3State.year, coin: sub3State.coin, month: sub3State.month,
-        day_page: sub3State.dayPage, day_size: 20, tax_mode: tm,
+        day_page: sub3State.dayPage, day_size: 20, tax_mode: tm, sim_margin: sm,
       });
       const tqs = new URLSearchParams({
         run_id: runId, year: sub3State.year, month: sub3State.month,
         coin: sub3State.coin, date: sub3State.date, exit_reason: sub3State.exit_reason,
-        page: sub3State.page, page_size: sub3State.limit, tax_mode: tm,
+        page: sub3State.page, page_size: sub3State.limit, tax_mode: tm, sim_margin: sm,
       });
       const [dd, tr] = await Promise.all([
         fetch(`/api/backtest/drilldown/${runId}?${dqs}`).then(r => r.json()),
@@ -1696,23 +2002,44 @@
       ]);
 
       const dp = dd.day_pagination || { page: 1, total_pages: 1, total_count: 0 };
+      const dTot = dd.daily_totals || {};
       sub3State.dayPage = dp.page;
       sub3State.dayTotalPages = dp.total_pages;
       document.getElementById("day-page-info").innerText = `Page ${dp.page} of ${dp.total_pages} (${dp.total_count} trading days)`;
       document.getElementById("tbl-daily").innerHTML = (dd.daily || []).map(d => `
         <tr onclick="sub3State.date='${d.trade_date}'; document.getElementById('sub3-date').value='${d.trade_date}'; sub3State.page=1; loadSub3Data()" class="hover:bg-gray-800/60 cursor-pointer ${sub3State.date===d.trade_date ? 'bg-indigo-950/50' : ''}">
-          <td class="p-2 font-bold text-indigo-300">${d.trade_date}</td>
+          <td class="p-2 font-bold text-indigo-300 whitespace-nowrap">${fmtDateWithDay(d.trade_date)}</td>
           <td class="p-2">${d.trades}</td>
           <td class="p-2">${d.wins}W / ${d.losses}L</td>
           <td class="p-2">🎯 ${d.tp_hits} / 🛑 ${d.sl_hits}</td>
           <td class="p-2">${fmtHrs(d.avg_tp_hours)} / ${fmtHrs(d.avg_sl_hours)}</td>
+          <td class="p-2 whitespace-nowrap">${fmtMarginCell(d)}</td>
           <td class="p-2 ${d.gross_pnl_inr>=0?'text-green-400':'text-red-400'}">₹${fmt(d.gross_pnl_inr)}</td>
           <td class="p-2">₹${fmt(d.expenses_inr)}</td>
           <td class="p-2 ${d.net_pnl_inr>=0?'text-gray-200':'text-red-400'}">${d.net_pnl_inr>=0?'+':''}₹${fmt(d.net_pnl_inr)}</td>
           <td class="p-2 text-red-400">₹${fmt(d.tax_inr)}</td>
           <td class="p-2 font-bold ${d.net_post_tax_inr>=0?'text-green-400':'text-red-400'}">${d.net_post_tax_inr>=0?'+':''}₹${fmt(d.net_post_tax_inr)}</td>
           <td class="p-2"><span class="px-2 py-0.5 bg-indigo-700 text-white rounded">Filter Day</span></td>
-        </tr>`).join("") || `<tr><td colspan="11" class="p-3 text-center text-gray-500">No days match filter</td></tr>`;
+        </tr>`).join("") || `<tr><td colspan="12" class="p-3 text-center text-gray-500">No days match filter</td></tr>`;
+
+      const dFoot = document.getElementById("tbl-daily-foot");
+      if (dFoot && dp.total_count > 0) {
+        dFoot.innerHTML = `
+          <tr class="font-bold text-white bg-indigo-950/50">
+            <td class="p-2 text-indigo-300 whitespace-nowrap">TOTAL (${dp.total_count} Days)</td>
+            <td class="p-2">${dTot.trades||0}</td>
+            <td class="p-2">${dTot.wins||0}W / ${dTot.losses||0}L</td>
+            <td class="p-2">🎯 ${dTot.tp_hits||0} / 🛑 ${dTot.sl_hits||0}</td>
+            <td class="p-2">${fmtHrs(dTot.avg_tp_hours)} / ${fmtHrs(dTot.avg_sl_hours)}</td>
+            <td class="p-2 whitespace-nowrap">${fmtMarginCell(dTot)}</td>
+            <td class="p-2 ${(dTot.gross_pnl_inr||0)>=0?'text-green-400':'text-red-400'}">₹${fmt(dTot.gross_pnl_inr)}</td>
+            <td class="p-2">₹${fmt(dTot.expenses_inr)}</td>
+            <td class="p-2">${(dTot.net_pnl_inr||0)>=0?'+':''}₹${fmt(dTot.net_pnl_inr)}</td>
+            <td class="p-2 text-red-400">₹${fmt(dTot.tax_inr)}</td>
+            <td class="p-2 ${(dTot.net_post_tax_inr||0)>=0?'text-green-400':'text-red-400'}">${(dTot.net_post_tax_inr||0)>=0?'+':''}₹${fmt(dTot.net_post_tax_inr)}</td>
+            <td class="p-2 text-3xs text-gray-400">All Days</td>
+          </tr>`;
+      } else if (dFoot) { dFoot.innerHTML = ""; }
 
       sub3State.page = tr.page || 1;
       sub3State.totalPages = tr.total_pages || 1;
@@ -1746,7 +2073,7 @@
           <td class="p-2.5 whitespace-nowrap text-indigo-300">₹${fmt(t.margin_inr)}<span class="text-3xs text-gray-400 block">${t.leverage}x (₹${Math.round(posSize).toLocaleString('en-IN')})</span></td>
           <td class="p-2.5 whitespace-nowrap">${t.entry_price} → <strong class="text-white">${t.exit_price}</strong></td>
           <td class="p-2.5 whitespace-nowrap text-gray-400">${t.stop_loss} / ${t.take_profit}</td>
-          <td class="p-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded border text-3xs font-bold ${(t.exit_reason||'').includes('TP')?'bg-green-950 text-green-300 border-green-800':((t.exit_reason||'').includes('SL')?'bg-red-950 text-red-300 border-red-800':'bg-blue-950 text-blue-300 border-blue-800')}">${t.exit_reason}</span></td>
+          <td class="p-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded border text-3xs font-bold ${(t.exit_reason||'').includes('TP')?'bg-green-950 text-green-300 border-green-800':((t.exit_reason||'').includes('SL')?'bg-red-950 text-red-300 border-red-800':((t.exit_reason||'').includes('PROFIT_LOCK')?'bg-amber-950 text-amber-300 border-amber-700':'bg-blue-950 text-blue-300 border-blue-800'))}">${t.exit_reason}</span></td>
           <td class="p-2.5 whitespace-nowrap">${renderPostExitCell(t)}</td>
           <td class="p-2.5 font-bold ${t.gross_pnl_inr>=0?'text-green-400':'text-red-400'}">${t.gross_pnl_inr>=0?'+':''}₹${fmt(t.gross_pnl_inr)}</td>
           <td class="p-2.5 text-gray-300">₹${fmt(Number(t.fee_inr||0)+Number(t.gst_inr||0)+Number(t.funding_inr||0)+Number(t.slippage_inr||0))}</td>
@@ -1755,6 +2082,25 @@
           <td class="p-2.5 font-bold ${pocket>=0?'text-green-400':'text-red-400'}">${pocket>=0?'+':''}₹${fmt(pocket)}</td>
         </tr>`;
       }).join("") || `<tr><td colspan="12" class="p-4 text-center text-gray-500">No trades match filter</td></tr>`;
+      const trFoot = document.getElementById("tbl-sub3-trades-foot");
+      const trSum = tr.summary || {};
+      if (trFoot && total > 0) {
+        trFoot.innerHTML = `
+          <tr class="font-bold text-white bg-indigo-950/40">
+            <td class="p-2.5 text-indigo-300">TOTAL (${total} Matching Trades)</td>
+            <td class="p-2.5 text-2xs">${trSum.wins||0}W / ${trSum.losses||0}L (${trSum.win_rate_pct||0}%)</td>
+            <td class="p-2.5 text-2xs text-indigo-300">Tot ₹${Math.round(trSum.total_margin_inr||0).toLocaleString('en-IN')}<span class="text-3xs text-gray-400 block">Avg ₹${Math.round(trSum.avg_margin_inr||0).toLocaleString('en-IN')} × ${Number(trSum.avg_leverage||0).toFixed(1)}x</span></td>
+            <td class="p-2.5 text-2xs text-gray-400">Notional ₹${Math.round(trSum.total_pos_size_inr||0).toLocaleString('en-IN')}</td>
+            <td class="p-2.5 text-2xs text-gray-400">Avg ${fmtHrs(trSum.avg_duration_hours)}</td>
+            <td class="p-2.5 text-2xs">🎯${trSum.tp_hits||0} 🟠${trSum.lock_hits||0} 🛡️${trSum.be_hits||0} 🛑${trSum.sl_hits||0}</td>
+            <td class="p-2.5 text-3xs text-gray-400">All Pages Sum</td>
+            <td class="p-2.5 ${(trSum.gross_pnl_inr||0)>=0?'text-green-400':'text-red-400'}">${(trSum.gross_pnl_inr||0)>=0?'+':''}₹${fmt(trSum.gross_pnl_inr)}</td>
+            <td class="p-2.5">₹${fmt(trSum.expenses_inr)}</td>
+            <td class="p-2.5 text-yellow-400">₹${fmt(trSum.tds_inr)}</td>
+            <td class="p-2.5 text-red-400">₹${fmt(trSum.tax_inr)}</td>
+            <td class="p-2.5 ${(trSum.net_in_pocket_inr||0)>=0?'text-green-400':'text-red-400'}">${(trSum.net_in_pocket_inr||0)>=0?'+':''}₹${fmt(trSum.net_in_pocket_inr)}</td>
+          </tr>`;
+      } else if (trFoot) { trFoot.innerHTML = ""; }
     }
 
     function renderSub4Coins() {
@@ -1820,6 +2166,7 @@
         page: tradePage,
         page_size: document.getElementById("flt-page-size").value || 25,
         tax_mode: getTaxMode(),
+        sim_margin: getSimMargin(),
       });
       const d = await (await fetch(`/api/backtest/trades?${qs}`)).json();
       tradePage = d.page || 1;
@@ -2016,10 +2363,509 @@
       if (qTab) {
         const tabBtn = Array.from(document.querySelectorAll(".tab-btn")).find(b => (b.getAttribute("onclick") || "").includes(qTab));
         showTab(qTab, tabBtn || document.querySelectorAll(".tab-btn")[3]);
+        if (qTab === "tab-simulator") initSimTab();
       }
       if (qSub) switchReportSubTab(qSub);
     })();
     setInterval(() => refreshAll(true), 15000);
+
+    // =========================================================================
+    // TAB 9: Visual 1-Minute SL -> +0.10R BE Lock -> TP Simulator
+    // =========================================================================
+    const simState = {
+      initialized: false,
+      timer: null,
+      playing: false,
+      bars: [],
+      cursor: 0,
+      title: "",
+      side: "SHORT",
+      margin: 25000,
+      leverage: 5,
+      entryPx: 69.06,
+      initSlPx: 72.1677,
+      activeSlPx: 72.1677,
+      tpPx: 62.3008,
+      riskDist: 3.1077,
+      beTriggerR: 1.0,
+      beTriggerPx: 65.9523,
+      beLockPx: 68.7492,
+      beLocked: false,
+      s3TriggerPct: 0.70,
+      s3LockPct: 0.40,
+      s3TriggerPx: 64.3285,
+      s3LockPx: 66.3563,
+      s3Locked: false,
+      mfePx: 69.06,
+      maePx: 69.06,
+      exitReason: null,
+      exitPx: null,
+      exitIdx: -1,
+      entryIdx: 2,
+      events: [],
+    };
+
+    function simComputeCosts(side, entryPx, exitPx, margin, lev, holdHrs) {
+      const qty = (margin * lev) / Math.max(1e-9, entryPx);
+      const notional = margin * lev;
+      const gross = side === "LONG" ? (exitPx - entryPx) * qty : (entryPx - exitPx) * qty;
+      const fee = notional * 0.0005 * 2;
+      const gst = fee * 0.18;
+      const slip = notional * 0.0003 * 2;
+      const funding = notional * 0.0001 * Math.floor(Math.max(0, holdHrs) / 8);
+      const costs = fee + gst + slip + funding;
+      const net = gross - costs;
+      const tax = gross > 0 ? Math.round(gross * 0.312 * 100) / 100 : 0;
+      return { gross, costs, net, tax, pocket: net - tax };
+    }
+
+    async function initSimTab() {
+      if (!simState.initialized) {
+        simState.initialized = true;
+        try {
+          const r = await (await fetch("/api/simulator/examples?run_id=RUN_5210B9415243")).json();
+          const sel = document.getElementById("sim-real-trade-sel");
+          if (sel && r.examples) {
+            sel.innerHTML = r.examples.map(t =>
+              `<option value="${t.trade_id}">#${t.trade_id} ${t.coin_symbol} ${t.side} (${t.exit_reason} | ₹${fmt(Number(t.net_pnl_inr) - Number(t.tax_estimate_inr || 0))})</option>`
+            ).join("");
+          }
+        } catch (e) {}
+        startSimDemo("PROFIT_LOCK");
+      }
+    }
+
+    function simStopTimer() {
+      if (simState.timer) { clearInterval(simState.timer); simState.timer = null; }
+      simState.playing = false;
+      const b = document.getElementById("sim-btn-play");
+      if (b) b.innerText = "▶ Play";
+    }
+
+    function simStartTimer() {
+      simStopTimer();
+      const spd = Number(document.getElementById("sim-speed")?.value || 1250);
+      if (spd <= 0) {
+        while (simState.cursor < simState.bars.length && !simState.exitReason) simAdvanceOneBar();
+        renderSimAll();
+        return;
+      }
+      simState.playing = true;
+      const b = document.getElementById("sim-btn-play");
+      if (b) b.innerText = "⏸ Pause";
+      simState.timer = setInterval(() => {
+        if (simState.cursor >= simState.bars.length || simState.exitReason) {
+          simStopTimer();
+          return;
+        }
+        simAdvanceOneBar();
+        renderSimAll();
+      }, spd);
+    }
+
+    function simTogglePlay() {
+      if (simState.playing) simStopTimer();
+      else if (simState.cursor >= simState.bars.length || simState.exitReason) {
+        simResetReplay();
+        simStartTimer();
+      } else {
+        simStartTimer();
+      }
+    }
+
+    function simUpdateSpeed() {
+      if (simState.playing) simStartTimer();
+    }
+
+    function simStepBar() {
+      simStopTimer();
+      if (simState.cursor < simState.bars.length && !simState.exitReason) {
+        simAdvanceOneBar();
+        renderSimAll();
+      }
+    }
+
+    function simResetReplay() {
+      simStopTimer();
+      simState.cursor = Math.min(simState.entryIdx + 1, simState.bars.length);
+      simState.activeSlPx = simState.initSlPx;
+      simState.beLocked = false;
+      simState.s3Locked = false;
+      simState.mfePx = simState.entryPx;
+      simState.maePx = simState.entryPx;
+      simState.exitReason = null;
+      simState.exitPx = null;
+      simState.exitIdx = -1;
+      const s3Txt = simState.s3TriggerPct > 0 && simState.s3LockPct > 0 ? ` | S3@${Math.round(simState.s3TriggerPct*100)}%TP→${Math.round(simState.s3LockPct*100)}%TP` : "";
+      simState.events = [{
+        type: "ENTRY",
+        text: `OPENED ${simState.side} @ $${fmtPx(simState.entryPx)} | Init SL $${fmtPx(simState.initSlPx)} | BE Trigger $${fmtPx(simState.beTriggerPx)} (+${simState.beTriggerR}R)${s3Txt} | TP $${fmtPx(simState.tpPx)}`
+      }];
+      const banner = document.getElementById("sim-alert-banner");
+      if (banner) banner.classList.add("hidden");
+      renderSimAll();
+    }
+
+    function startSimDemo(mode) {
+      const side = (document.getElementById("sim-side")?.value || "SHORT");
+      const margin = Math.max(500, Number(document.getElementById("sim-margin")?.value || 25000));
+      const lev = Math.max(1, Number(document.getElementById("sim-lev")?.value || 5));
+      const slPct = Math.max(0.001, Number(document.getElementById("sim-sl-pct")?.value || 4.5) / 100);
+      const beR = Math.max(0.1, Number(document.getElementById("sim-be-r")?.value || 1.0));
+      const rr = Math.max(1.0, Number(document.getElementById("sim-rr")?.value || 2.17));
+      const s3Trig = Math.max(0, Math.min(0.95, Number(document.getElementById("sim-s3-trig")?.value || 70) / 100));
+      const s3Lock = Math.max(0, Math.min(0.85, Number(document.getElementById("sim-s3-lock")?.value || 40) / 100));
+
+      const ep = side === "SHORT" ? 69.06 : 100.00;
+      const rd = ep * slPct;
+      const dir = side === "LONG" ? 1 : -1;
+
+      // 48-candle 1-minute script (~60s at 1.25s/bar) in R-multiples relative to entry
+      let rPath = [];
+      if (mode === "SL_HIT") {
+        // Pre-entry 2 bars, then mild favor (+0.35R), then reverses to hit -1.05R Initial SL around bar 24
+        rPath = [
+          -0.25, -0.10, 0.0, 0.12, 0.25, 0.35, 0.22, 0.08, -0.10, -0.22,
+          -0.15, -0.30, -0.45, -0.38, -0.55, -0.68, -0.60, -0.78, -0.88, -0.95, -1.06,
+          -1.15, -1.25, -1.30
+        ];
+      } else if (mode === "BE_LOCK") {
+        // Moves into profit (+1.18R > 1.0R trigger -> shifts SL to +0.10R), then pulls back to hit +0.10R BE LOCK!
+        rPath = [
+          -0.20, -0.05, 0.0, 0.15, 0.32, 0.48, 0.40, 0.62, 0.80, 0.94,
+          1.08, 1.22, 1.30, 1.15, 0.95, 0.72, 0.55, 0.38, 0.24, 0.16, 0.06,
+          -0.25, -0.60, -0.95, -1.10
+        ];
+      } else if (mode === "PROFIT_LOCK") {
+        // Crosses +1.0R BE -> pushes past 70% TP (~1.52R -> locks 40% TP ~0.87R!) -> pulls back to exit at 40% TP Lock!
+        const s3TrigR = rr * (s3Trig || 0.70);
+        const s3LockR = rr * (s3Lock || 0.40);
+        rPath = [
+          -0.18, -0.05, 0.0, 0.18, 0.42, 0.68, 0.55, 0.85, 1.08, 1.22,
+          1.10, 1.32, s3TrigR + 0.06, s3TrigR + 0.16, s3TrigR + 0.04, 1.40, 1.22, 1.05, s3LockR + 0.05, s3LockR - 0.08,
+          0.45, 0.15, -0.10, -0.35
+        ];
+      } else {
+        // Moves across +1.0R BE Trigger (locks +0.10R), shallow pullback, crosses Stage-3, and pushes cleanly to Full TP!
+        const tpTarg = rr + 0.08;
+        rPath = [
+          -0.18, -0.05, 0.0, 0.18, 0.38, 0.55, 0.45, 0.72, 0.92, 1.08,
+          1.22, 1.05, 0.78, 0.62, 0.85, 1.15, 1.42, 1.65, 1.85, 2.02, tpTarg,
+          tpTarg + 0.15, tpTarg + 0.20
+        ];
+      }
+
+      // Expand into 48 crisp 1-minute sub-candles (2 steps per waypoint -> ~60s at 1x)
+      const bars = [];
+      const baseTs = Date.now() - 48 * 60000;
+      let prevC = ep + dir * rd * rPath[0];
+      let bIdx = 0;
+      for (let i = 0; i < rPath.length; i++) {
+        const target = ep + dir * rd * rPath[i];
+        const mid = (prevC + target) / 2;
+        for (const px of [mid, target]) {
+          const o = prevC;
+          const c = px;
+          const span = Math.max(rd * 0.06, Math.abs(c - o) * 0.35);
+          const hi = Math.max(o, c) + span * 0.65;
+          const lo = Math.min(o, c) - span * 0.65;
+          bars.push({ ts: baseTs + bIdx * 60000, label: `${bIdx + 1}m`, open: o, high: hi, low: lo, close: c });
+          prevC = c;
+          bIdx++;
+        }
+      }
+
+      simLoadConfig({
+        title: `1-Min Visual Demo: ${mode.replace("_", " ")} (${side} | ${slPct*100}% SL | BE@${beR}R | S3:${Math.round(s3Trig*100)}→${Math.round(s3Lock*100)}%TP | ${rr}R TP)`,
+        bars, entryIdx: 4, side, margin, leverage: lev,
+        entryPx: ep, initSlPx: ep - dir * rd, tpPx: ep + dir * rd * rr, beTriggerR: beR,
+        s3TriggerPct: s3Trig, s3LockPct: s3Lock,
+      });
+      simStartTimer();
+    }
+
+    async function simLoadRealTrade() {
+      const tid = document.getElementById("sim-real-trade-sel")?.value || 25264;
+      const res = await (await fetch(`/api/simulator/replay_trade?trade_id=${tid}`)).json();
+      if (res.error || !res.bars?.length) { alert(res.error || "No bars found"); return; }
+      const t = res.trade;
+      const entryTs = Number(t.entry_ts);
+      let eIdx = res.bars.findIndex(b => Number(b.ts) >= entryTs);
+      if (eIdx < 0) eIdx = 0;
+      const bars = res.bars.map((b, i) => ({
+        ts: Number(b.ts),
+        label: new Date(Number(b.ts)).toISOString().slice(5, 16).replace("T", " "),
+        open: Number(b.open), high: Number(b.high), low: Number(b.low), close: Number(b.close),
+      }));
+      simLoadConfig({
+        title: `Real Trade #${t.trade_id}: ${t.coin_symbol} ${t.side} (${t.timeframe}) — Actual: ${t.exit_reason}`,
+        bars, entryIdx: eIdx, side: t.side,
+        margin: Number(t.margin_inr), leverage: Number(t.leverage),
+        entryPx: Number(t.entry_price), initSlPx: Number(t.stop_loss), tpPx: Number(t.take_profit),
+        beTriggerR: Number(res.be_trigger_r || 1.0),
+      });
+      simStartTimer();
+    }
+
+    async function simLoadLive1m() {
+      const coin = document.getElementById("sim-live-coin")?.value || "ADAUSDT";
+      const side = document.getElementById("sim-side")?.value || "SHORT";
+      const margin = Math.max(500, Number(document.getElementById("sim-margin")?.value || 500));
+      const lev = Math.max(1, Number(document.getElementById("sim-lev")?.value || 10));
+      const slPct = Math.max(0.001, Number(document.getElementById("sim-sl-pct")?.value || 0.4) / 100);
+      const beR = Math.max(0.1, Number(document.getElementById("sim-be-r")?.value || 1.0));
+      const rr = Math.max(1.0, Number(document.getElementById("sim-rr")?.value || 2.0));
+
+      const res = await (await fetch(`/api/simulator/live_1m?coin=${encodeURIComponent(coin)}&limit=60`)).json();
+      if (!res.bars?.length) { alert("Could not fetch live 1m candles."); return; }
+      const entryIdx = 3;
+      const ep = Number(res.bars[entryIdx].open);
+      const dir = side === "LONG" ? 1 : -1;
+      const rd = ep * slPct;
+      const bars = res.bars.map(b => ({
+        ts: Number(b.ts),
+        label: new Date(Number(b.ts)).toISOString().slice(11, 16) + "Z",
+        open: Number(b.open), high: Number(b.high), low: Number(b.low), close: Number(b.close),
+      }));
+      simLoadConfig({
+        title: `Live 1-Min Binance Replay: ${coin} ${side} (Last 60m | SL ${(slPct*100).toFixed(2)}% | BE@${beR}R)`,
+        bars, entryIdx, side, margin, leverage: lev,
+        entryPx: ep, initSlPx: ep - dir * rd, tpPx: ep + dir * rd * rr, beTriggerR: beR,
+      });
+      simStartTimer();
+    }
+
+    function simLoadConfig(cfg) {
+      const dir = cfg.side === "LONG" ? 1 : -1;
+      const rd = Math.abs(cfg.entryPx - cfg.initSlPx);
+      const tpDist = Math.abs(cfg.tpPx - cfg.entryPx);
+      const s3Trig = cfg.s3TriggerPct !== undefined ? cfg.s3TriggerPct : Math.max(0, Number(document.getElementById("sim-s3-trig")?.value || 70) / 100);
+      const s3Lock = cfg.s3LockPct !== undefined ? cfg.s3LockPct : Math.max(0, Number(document.getElementById("sim-s3-lock")?.value || 40) / 100);
+      simState.title = cfg.title;
+      simState.bars = cfg.bars;
+      simState.entryIdx = cfg.entryIdx;
+      simState.side = cfg.side;
+      simState.margin = cfg.margin;
+      simState.leverage = cfg.leverage;
+      simState.entryPx = cfg.entryPx;
+      simState.initSlPx = cfg.initSlPx;
+      simState.tpPx = cfg.tpPx;
+      simState.riskDist = rd;
+      simState.beTriggerR = cfg.beTriggerR;
+      simState.beTriggerPx = cfg.entryPx + dir * rd * cfg.beTriggerR;
+      simState.beLockPx = cfg.entryPx + dir * rd * 0.10;
+      simState.s3TriggerPct = s3Trig;
+      simState.s3LockPct = s3Lock;
+      simState.s3TriggerPx = cfg.entryPx + dir * tpDist * s3Trig;
+      simState.s3LockPx = cfg.entryPx + dir * tpDist * s3Lock;
+      simResetReplay();
+    }
+
+    function simAdvanceOneBar() {
+      const idx = simState.cursor;
+      if (idx >= simState.bars.length || simState.exitReason) return;
+      const b = simState.bars[idx];
+      simState.cursor = idx + 1;
+      if (idx < simState.entryIdx) return;
+
+      const side = simState.side;
+      const ep = simState.entryPx;
+      const rd = simState.riskDist;
+      const tpDist = Math.abs(simState.tpPx - ep);
+
+      // Exact _try_bar_exit ordering: check SL vs TP first (SL prioritized), then update causal BE & Stage-3 lock!
+      if (side === "LONG") {
+        simState.mfePx = Math.max(simState.mfePx, b.high);
+        simState.maePx = Math.min(simState.maePx, b.low);
+        if (b.low <= simState.activeSlPx) {
+          simState.exitReason = simState.s3Locked ? "PROFIT_LOCK_40" : (simState.beLocked ? "BREAKEVEN_LOCK" : "SL_HIT");
+          simState.exitPx = simState.activeSlPx;
+        } else if (b.high >= simState.tpPx) {
+          simState.exitReason = "TP_HIT";
+          simState.exitPx = simState.tpPx;
+        }
+      } else {
+        simState.mfePx = Math.min(simState.mfePx, b.low);
+        simState.maePx = Math.max(simState.maePx, b.high);
+        if (b.high >= simState.activeSlPx) {
+          simState.exitReason = simState.s3Locked ? "PROFIT_LOCK_40" : (simState.beLocked ? "BREAKEVEN_LOCK" : "SL_HIT");
+          simState.exitPx = simState.activeSlPx;
+        } else if (b.low <= simState.tpPx) {
+          simState.exitReason = "TP_HIT";
+          simState.exitPx = simState.tpPx;
+        }
+      }
+
+      if (simState.exitReason) {
+        simState.exitIdx = idx;
+        const holdHrs = Math.max(0, (b.ts - simState.bars[simState.entryIdx].ts) / 3600000);
+        const c = simComputeCosts(side, ep, simState.exitPx, simState.margin, simState.leverage, holdHrs);
+        simState.events.unshift({
+          type: simState.exitReason,
+          text: `Bar ${idx + 1} (${b.label}): CLOSED ${simState.exitReason} @ $${fmtPx(simState.exitPx)} | Pocket ${c.pocket >= 0 ? "+" : ""}₹${fmt(c.pocket)} (Tax ₹${fmt(c.tax)})`
+        });
+        const banner = document.getElementById("sim-alert-banner");
+        if (banner) {
+          banner.classList.remove("hidden");
+          const cls = simState.exitReason === "TP_HIT"
+            ? "bg-emerald-950/90 border border-emerald-500 text-emerald-300"
+            : (simState.exitReason === "PROFIT_LOCK_40" ? "bg-amber-950/90 border border-amber-500 text-amber-200"
+            : (simState.exitReason === "BREAKEVEN_LOCK" ? "bg-yellow-950/90 border border-yellow-500 text-yellow-300" : "bg-red-950/90 border border-red-500 text-red-300"));
+          banner.className = `mb-3 px-4 py-2 rounded-lg text-xs font-bold font-mono ${cls}`;
+          banner.innerText = `CLOSED: ${simState.exitReason} @ $${fmtPx(simState.exitPx)} | Gross ₹${fmt(c.gross)} | Costs ₹${fmt(c.costs)} | Tax ₹${fmt(c.tax)} | True Net Pocket: ${c.pocket >= 0 ? "+" : ""}₹${fmt(c.pocket)}`;
+        }
+        return;
+      }
+
+      // Update causal BE (+0.10R) and Stage-3 (70%->40% TP) after bar check
+      const favDist = side === "LONG" ? (simState.mfePx - ep) : (ep - simState.mfePx);
+      if (!simState.beLocked && simState.beTriggerR > 0 && rd > 0 && favDist >= rd * simState.beTriggerR) {
+        simState.activeSlPx = simState.beLockPx;
+        simState.beLocked = true;
+        simState.events.unshift({
+          type: "BE_SHIFT",
+          text: `Bar ${idx + 1} (${b.label}): 🔒 MFE crossed ${simState.beTriggerR}R ($${fmtPx(simState.beTriggerPx)}) → SL SHIFTED from $${fmtPx(simState.initSlPx)} to +0.10R ($${fmtPx(simState.beLockPx)})!`
+        });
+        const banner = document.getElementById("sim-alert-banner");
+        if (banner) {
+          banner.classList.remove("hidden");
+          banner.className = "mb-3 px-4 py-2 rounded-lg text-xs font-bold font-mono bg-yellow-950/80 border border-yellow-500 text-yellow-200";
+          banner.innerText = `🔒 BREAKEVEN SHIFTED: Price reached +${simState.beTriggerR}R ($${fmtPx(simState.beTriggerPx)}). SL moved to +0.10R ($${fmtPx(simState.beLockPx)})! Zero SL loss risk now.`;
+        }
+      } else if (!simState.s3Locked && simState.s3TriggerPct > 0 && simState.s3LockPct > 0 && tpDist > 0 && favDist >= tpDist * simState.s3TriggerPct) {
+        simState.activeSlPx = side === "LONG" ? Math.max(simState.activeSlPx, simState.s3LockPx) : Math.min(simState.activeSlPx, simState.s3LockPx);
+        simState.beLocked = true;
+        simState.s3Locked = true;
+        simState.events.unshift({
+          type: "STAGE3_SHIFT",
+          text: `Bar ${idx + 1} (${b.label}): 🟠 STAGE-3 PROFIT LOCK! Reached ${Math.round(simState.s3TriggerPct*100)}% TP ($${fmtPx(simState.s3TriggerPx)}) → SL locked at ${Math.round(simState.s3LockPct*100)}% TP ($${fmtPx(simState.s3LockPx)})!`
+        });
+        const banner = document.getElementById("sim-alert-banner");
+        if (banner) {
+          banner.classList.remove("hidden");
+          banner.className = "mb-3 px-4 py-2 rounded-lg text-xs font-bold font-mono bg-amber-950/80 border border-amber-500 text-amber-200";
+          banner.innerText = `🟠 STAGE-3 LOCKED: Reached ${Math.round(simState.s3TriggerPct*100)}% TP ($${fmtPx(simState.s3TriggerPx)}) — SL moved to ${Math.round(simState.s3LockPct*100)}% TP ($${fmtPx(simState.s3LockPx)})!`;
+        }
+      } else if ((idx - simState.entryIdx) % 5 === 0) {
+        const curR = rd > 0 ? ((side === "LONG" ? b.close - ep : ep - b.close) / rd) : 0;
+        simState.events.unshift({
+          type: "TICK",
+          text: `Bar ${idx + 1} (${b.label}): Close $${fmtPx(b.close)} (${curR >= 0 ? "+" : ""}${curR.toFixed(2)}R) | Active SL $${fmtPx(simState.activeSlPx)}`
+        });
+      }
+    }
+
+    function renderSimAll() {
+      const bars = simState.bars;
+      const shown = bars.slice(0, Math.max(1, simState.cursor));
+      const last = shown[shown.length - 1] || bars[0];
+      const curPx = simState.exitPx !== null ? simState.exitPx : Number(last.close);
+      const favR = simState.riskDist > 0 ? ((simState.side === "LONG" ? simState.mfePx - simState.entryPx : simState.entryPx - simState.mfePx) / simState.riskDist) : 0;
+      const holdHrs = last ? Math.max(0, (last.ts - bars[simState.entryIdx].ts) / 3600000) : 0;
+      const c = simComputeCosts(simState.side, simState.entryPx, curPx, simState.margin, simState.leverage, holdHrs);
+
+      document.getElementById("sim-chart-title").innerText = simState.title;
+      document.getElementById("sim-kpi-status").innerText = simState.exitReason || (simState.s3Locked ? "🟠 40% TP LOCKED" : (simState.beLocked ? "🔒 BE LOCKED" : "OPEN (AT RISK)"));
+      document.getElementById("sim-kpi-status").className = "text-sm font-bold mt-0.5 " + (
+        simState.exitReason === "TP_HIT" ? "text-emerald-400" :
+        (simState.exitReason === "SL_HIT" ? "text-red-400" :
+        (simState.s3Locked || simState.exitReason === "PROFIT_LOCK_40" ? "text-amber-400" :
+        (simState.beLocked ? "text-yellow-300" : "text-indigo-300")))
+      );
+      document.getElementById("sim-kpi-bar").innerText = `Bar ${simState.cursor} / ${bars.length}`;
+      document.getElementById("sim-kpi-px").innerText = `$${fmtPx(simState.entryPx)} → $${fmtPx(curPx)}`;
+      document.getElementById("sim-kpi-mfe").innerText = `Max Reach: +${Math.max(0, favR).toFixed(2)}R`;
+      document.getElementById("sim-kpi-sl").innerText = `$${fmtPx(simState.activeSlPx)}`;
+      document.getElementById("sim-kpi-sl").className = "text-sm font-bold mt-0.5 " + (simState.s3Locked ? "text-amber-400" : (simState.beLocked ? "text-yellow-300" : "text-red-400"));
+      document.getElementById("sim-kpi-be-badge").innerText = simState.s3Locked ? `🟠 Locked ${Math.round(simState.s3LockPct*100)}% TP` : (simState.beLocked ? "🔒 Shifted to +0.10R" : "Initial SL Active");
+      document.getElementById("sim-kpi-be-trig").innerText = `$${fmtPx(simState.beTriggerPx)}`;
+      document.getElementById("sim-kpi-tp").innerText = `TP: $${fmtPx(simState.tpPx)}`;
+      document.getElementById("sim-kpi-costs").innerText = `₹${fmt(c.costs)}`;
+      document.getElementById("sim-kpi-tax").innerText = `Tax: ₹${fmt(c.tax)}`;
+      document.getElementById("sim-kpi-net").innerText = `${c.pocket >= 0 ? "+" : ""}₹${fmt(c.pocket)}`;
+      document.getElementById("sim-kpi-net").className = "text-sm font-bold mt-0.5 " + (c.pocket >= 0 ? "text-emerald-400" : "text-red-400");
+      document.getElementById("sim-kpi-gross").innerText = `Gross: ${c.gross >= 0 ? "+" : ""}₹${fmt(c.gross)}`;
+
+      document.getElementById("sim-events").innerHTML = simState.events.map(ev => {
+        const cCls = ev.type === "BE_SHIFT" ? "bg-yellow-950/60 border-yellow-600/60 text-yellow-200"
+          : (ev.type === "STAGE3_SHIFT" || ev.type === "PROFIT_LOCK_40" ? "bg-amber-950/70 border-amber-500 text-amber-200"
+          : (ev.type === "TP_HIT" ? "bg-emerald-950/60 border-emerald-600/60 text-emerald-200"
+          : (ev.type === "BREAKEVEN_LOCK" ? "bg-yellow-950/70 border-yellow-500 text-yellow-200"
+          : (ev.type === "SL_HIT" ? "bg-red-950/60 border-red-600/60 text-red-200" : "bg-gray-850 border-gray-800 text-gray-300"))));
+        return `<div class="p-2 rounded border ${cCls}">${escHtml(ev.text)}</div>`;
+      }).join("");
+
+      // Draw crisp SVG candlestick chart with all horizontal level lines
+      const svg = document.getElementById("sim-chart-svg");
+      const W = 820, H = 380, padL = 16, padR = 115, padT = 18, padB = 26;
+      const allPx = [
+        simState.entryPx, simState.initSlPx, simState.activeSlPx, simState.tpPx, simState.beTriggerPx, simState.beLockPx,
+        ...shown.flatMap(b => [b.high, b.low])
+      ].filter(v => Number.isFinite(v));
+      const minP = Math.min(...allPx), maxP = Math.max(...allPx);
+      const span = Math.max(1e-9, maxP - minP);
+      const loY = minP - span * 0.08, hiY = maxP + span * 0.08;
+      const py = (p) => padT + ((hiY - p) / (hiY - loY)) * (H - padT - padB);
+
+      const nSlots = Math.max(bars.length, 24);
+      const plotW = W - padL - padR;
+      const stepX = plotW / nSlots;
+      const candleW = Math.max(4, Math.min(12, stepX * 0.65));
+
+      let parts = [];
+      // Subtle grid
+      for (let g = 0; g <= 4; g++) {
+        const y = padT + (g / 4) * (H - padT - padB);
+        const gp = hiY - (g / 4) * (hiY - loY);
+        parts.push(`<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1f2937" stroke-width="1"/>`);
+        parts.push(`<text x="${W - padR + 6}" y="${y + 3}" fill="#6b7280" font-size="10" font-family="monospace">$${fmtPx(gp)}</text>`);
+      }
+
+      const drawLevel = (px, color, label, dash = "5,4", opacity = "0.95", width = "1.6") => {
+        const y = py(px);
+        parts.push(`<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${color}" stroke-width="${width}" stroke-dasharray="${dash}" opacity="${opacity}"/>`);
+        parts.push(`<rect x="${W - padR + 2}" y="${y - 8}" width="110" height="16" rx="3" fill="${color}" opacity="0.20"/>`);
+        parts.push(`<text x="${W - padR + 6}" y="${y + 3}" fill="${color}" font-size="10" font-weight="bold" font-family="monospace">${label} $${fmtPx(px)}</text>`);
+      };
+
+      // Draw levels
+      drawLevel(simState.tpPx, "#34d399", "TP", "6,3", "0.9", "1.8");
+      if (simState.s3TriggerPct > 0 && simState.s3LockPct > 0) {
+        drawLevel(simState.s3TriggerPx, "#fb923c", `S3@${Math.round(simState.s3TriggerPct*100)}%`, "3,4", "0.65", "1.2");
+      }
+      drawLevel(simState.beTriggerPx, "#22d3ee", `BE@${simState.beTriggerR}R`, "3,4", "0.75", "1.3");
+      drawLevel(simState.entryPx, "#e5e7eb", "ENTRY", "2,3", "0.85", "1.3");
+      if (simState.s3Locked) {
+        drawLevel(simState.initSlPx, "#ef4444", "OLD SL", "4,4", "0.30", "1.1");
+        drawLevel(simState.beLockPx, "#facc15", "OLD BE", "4,4", "0.40", "1.2");
+        drawLevel(simState.s3LockPx, "#f59e0b", `LOCK ${Math.round(simState.s3LockPct*100)}%TP`, "", "1.0", "2.5");
+      } else if (simState.beLocked) {
+        drawLevel(simState.initSlPx, "#ef4444", "OLD SL", "4,4", "0.35", "1.2");
+        drawLevel(simState.beLockPx, "#facc15", "LOCK +0.1R", "", "1.0", "2.4");
+      } else {
+        drawLevel(simState.initSlPx, "#ef4444", "INIT SL", "5,3", "0.95", "2.0");
+      }
+
+      // Draw candles
+      shown.forEach((b, i) => {
+        const cx = padL + i * stepX + stepX / 2;
+        const up = b.close >= b.open;
+        const col = up ? "#10b981" : "#ef4444";
+        const yH = py(b.high), yL = py(b.low), yO = py(b.open), yC = py(b.close);
+        const top = Math.min(yO, yC), bh = Math.max(2, Math.abs(yC - yO));
+        parts.push(`<line x1="${cx}" y1="${yH}" x2="${cx}" y2="${yL}" stroke="${col}" stroke-width="1.5"/>`);
+        parts.push(`<rect x="${cx - candleW / 2}" y="${top}" width="${candleW}" height="${bh}" fill="${col}" rx="1"/>`);
+        if (i === simState.entryIdx) {
+          parts.push(`<circle cx="${cx}" cy="${py(simState.entryPx)}" r="4.5" fill="#ffffff" stroke="#6366f1" stroke-width="2"/>`);
+        }
+        if (i === simState.exitIdx) {
+          const exCol = simState.exitReason === "TP_HIT" ? "#10b981" : (simState.exitReason === "PROFIT_LOCK_40" ? "#f59e0b" : (simState.exitReason === "BREAKEVEN_LOCK" ? "#facc15" : "#ef4444"));
+          parts.push(`<circle cx="${cx}" cy="${py(simState.exitPx)}" r="6" fill="${exCol}" stroke="#ffffff" stroke-width="2"/>`);
+        }
+      });
+
+      svg.innerHTML = parts.join("");
+    }
   </script>
 
   <!-- Live TradingView Chart Modal for Scanner Cards -->

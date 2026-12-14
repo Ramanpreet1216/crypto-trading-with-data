@@ -59,6 +59,9 @@ def main():
     target_run = next((r["run_id"] for r in runs_resp if r["run_id"] == "RUN_5B1C8EF621B6"), runs_resp[0]["run_id"])
     dd = client.get(f"/api/backtest/drilldown/{target_run}?day_page=1&day_size=10").get_json()
     assert len(dd["yearly"]) >= 1 and len(dd["coins"]) >= 1 and len(dd["monthly"]) >= 1 and len(dd["daily"]) >= 1
+    assert "yearly_totals" in dd and "monthly_totals" in dd and "daily_totals" in dd
+    assert float(dd["yearly_totals"]["total_margin_inr"]) > 0 and float(dd["yearly_totals"]["peak_margin_inr"]) > 0
+    assert float(dd["yearly"][0]["total_margin_inr"]) > 0 and int(dd["yearly"][0]["peak_slots"]) >= 1
     assert len(dd.get("equity_curve", [])) == len(dd["yearly"]) + 1
     assert dd["yearly"][-1]["avg_tp_hours"] is not None and dd["yearly"][-1]["avg_sl_hours"] is not None
     assert dd["yearly"][-1]["tp_hits"] > 0 and dd["yearly"][-1]["sl_hits"] > 0
@@ -66,6 +69,12 @@ def main():
 
     tr = client.get(f"/api/backtest/trades?run_id={target_run}&page=1&page_size=25").get_json()
     assert tr["page"] == 1 and tr["page_size"] == 25 and tr["total_count"] >= 1 and len(tr["trades"]) <= 25
+    assert "summary" in tr and float(tr["summary"]["total_margin_inr"]) > 0
+    dd_2k = client.get(f"/api/backtest/drilldown/RUN_5210B9415243?sim_margin=2000").get_json()
+    dd_100k = client.get(f"/api/backtest/drilldown/RUN_5210B9415243?sim_margin=100000").get_json()
+    assert abs(float(dd_2k["yearly_totals"]["avg_margin_inr"]) - 2000.0) < 1.0
+    assert abs(float(dd_100k["yearly_totals"]["avg_margin_inr"]) - 100000.0) < 1.0
+    assert abs(float(dd_100k["yearly_totals"]["net_post_tax_inr"]) - float(dd_2k["yearly_totals"]["net_post_tax_inr"]) * 50.0) < 50.0
     assert "duration_hours" in tr["trades"][0] and "net_in_pocket_inr" in tr["trades"][0] and "est_tax_inr" in tr["trades"][0]
     assert "net_post_tax_inr" in dd["yearly"][0] and "net_post_tax_inr" in dd["daily"][0]
     s2_id = next((r["run_id"] for r in runs_resp if "FIXED_7500" in (r.get("strategy_id") or "") and "SHIELD3" not in (r.get("strategy_id") or "")), None)

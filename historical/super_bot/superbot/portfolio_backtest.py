@@ -105,12 +105,20 @@ def _try_bar_exit(
     if not hit_sl and not hit_tp:
         be_r = float(pos.get("be_trigger_r", 0.0))
         tr_m = float(pos.get("trail_atr_mult", 0.0))
+        s3_trig = float(pos.get("stage3_tp_trig", 0.0))
+        s3_lock = float(pos.get("stage3_tp_lock", 0.0))
         rd = float(pos.get("risk_dist", 0.0))
-        if rd > 0 and (be_r > 0 or tr_m > 0):
+        tp_dist = abs(float(pos["tp_px"]) - float(pos["entry_px"]))
+        if rd > 0 and (be_r > 0 or tr_m > 0 or (s3_trig > 0 and s3_lock > 0)):
             if side == "LONG":
-                if be_r > 0 and not pos.get("be_active") and (pos["mfe_px"] - pos["entry_px"]) >= rd * be_r:
+                fav_max = pos["mfe_px"] - pos["entry_px"]
+                if be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
                     pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + rd * 0.10)
                     pos["be_active"] = True
+                if s3_trig > 0 and s3_lock > 0 and tp_dist > 0 and not pos.get("s3_active") and fav_max >= tp_dist * s3_trig:
+                    pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + tp_dist * s3_lock)
+                    pos["be_active"] = True
+                    pos["s3_active"] = True
                 if tr_m > 0 and cl > 0 and not np.isnan(atr_v):
                     cand = cl - atr_v * tr_m
                     if cand > pos["sl_px"]:
@@ -118,9 +126,14 @@ def _try_bar_exit(
                         if pos["sl_px"] > pos["entry_px"]:
                             pos["be_active"] = True
             else:
-                if be_r > 0 and not pos.get("be_active") and (pos["entry_px"] - pos["mfe_px"]) >= rd * be_r:
+                fav_max = pos["entry_px"] - pos["mfe_px"]
+                if be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
                     pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - rd * 0.10)
                     pos["be_active"] = True
+                if s3_trig > 0 and s3_lock > 0 and tp_dist > 0 and not pos.get("s3_active") and fav_max >= tp_dist * s3_trig:
+                    pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - tp_dist * s3_lock)
+                    pos["be_active"] = True
+                    pos["s3_active"] = True
                 if tr_m > 0 and cl > 0 and not np.isnan(atr_v):
                     cand = cl + atr_v * tr_m
                     if cand < pos["sl_px"]:
@@ -131,7 +144,7 @@ def _try_bar_exit(
 
     is_amb = hit_sl and hit_tp
     exit_px = pos["sl_px"] if hit_sl else pos["tp_px"]
-    exit_reason = ("BREAKEVEN_LOCK" if pos.get("be_active") else "SL_HIT") if hit_sl else "TP_HIT"
+    exit_reason = ("PROFIT_LOCK_40" if pos.get("s3_active") else ("BREAKEVEN_LOCK" if pos.get("be_active") else "SL_HIT")) if hit_sl else "TP_HIT"
 
     hold_hrs = max(0.0, (ts - pos["entry_ts"]) / 3_600_000.0)
     costs = compute_trade_costs(
@@ -879,6 +892,8 @@ def run_super_30k_115bbh_portfolio(
     coin_min_sl_pct: Dict[str, float] = None,
     keep_orig_tp_be_on_floor: bool = False,
     exclude_strategy_ids: Tuple[str, ...] = (),
+    stage3_tp_trig: float = 0.0,
+    stage3_tp_lock: float = 0.0,
     persist_run: bool = True,
     strategy_id_tag: str = "PORTFOLIO_SUPER_30K_115BBH_V1",
     run_label_str: str = "Strategy 7: Super ₹30K Sec 115BBH (Strict ₹7,500 × 10x × 3 Slots | Anti-Cluster + BTC 1h+4h)",
@@ -1075,7 +1090,8 @@ def run_super_30k_115bbh_portfolio(
                 "tp_px": ep + tp_dist if sig_side == "LONG" else ep - tp_dist,
                 "risk_dist": rd,
                 "be_trigger_r": be_r_val, "trail_atr_mult": float(p.get("trail_atr_mult", 0.0)),
-                "be_active": False, "margin_inr": float(entry_margin), "leverage": trade_lev,
+                "stage3_tp_trig": float(stage3_tp_trig), "stage3_tp_lock": float(stage3_tp_lock),
+                "be_active": False, "s3_active": False, "margin_inr": float(entry_margin), "leverage": trade_lev,
                 "qty": round((entry_margin * trade_lev) / ep, 6), "mfe_px": ep, "mae_px": ep,
                 "ind_json": json.dumps({"rsi": round(rsi_v, 2), "adx": round(adx_v, 2), "vol_ratio": round(float(a["vol_ratio"][k]), 2), "tax_mode": "VDA_115BBH"}),
             }

@@ -51,6 +51,7 @@ _TRADE_AGG_COLS = (
     "SUM(CASE WHEN exit_reason IN ('TP', 'TP_HIT') THEN 1 ELSE 0 END) AS tp_hits, "
     "SUM(CASE WHEN exit_reason IN ('SL', 'SL_HIT') THEN 1 ELSE 0 END) AS sl_hits, "
     "SUM(CASE WHEN exit_reason = 'BREAKEVEN_LOCK' THEN 1 ELSE 0 END) AS be_hits, "
+    "SUM(CASE WHEN LEFT(exit_reason, 11) = 'PROFIT_LOCK' THEN 1 ELSE 0 END) AS lock_hits, "
     "ROUND(100.0 * SUM(CASE WHEN net_pnl_inr > 0 THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 1) AS win_rate_pct, "
     "GROUP_CONCAT(DISTINCT REPLACE(coin_symbol, 'USDT', '') ORDER BY coin_symbol SEPARATOR ', ') AS unique_coins, "
     "ROUND(AVG((exit_ts - entry_ts) / 3600000.0), 2) AS avg_duration_hours, "
@@ -63,7 +64,12 @@ _TRADE_AGG_COLS = (
     "ROUND(COALESCE(SUM(tds_withheld_inr), 0), 2) AS tds_inr, "
     "ROUND(COALESCE(SUM(tax_estimate_inr), 0), 2) AS tax_inr, "
     "ROUND(COALESCE(SUM(CASE WHEN tax_estimate_inr > 0 THEN tax_estimate_inr WHEN net_pnl_inr > 0 THEN ROUND(net_pnl_inr * 0.312, 2) ELSE 0 END), 0), 2) AS sum_115bbh_tax_inr, "
-    "ROUND(COALESCE(SUM(net_pnl_inr), 0), 2) AS net_pnl_inr"
+    "ROUND(COALESCE(SUM(net_pnl_inr), 0), 2) AS net_pnl_inr, "
+    "ROUND(COALESCE(SUM(margin_inr), 0), 2) AS total_margin_inr, "
+    "ROUND(COALESCE(AVG(margin_inr), 0), 2) AS avg_margin_inr, "
+    "ROUND(COALESCE(MAX(margin_inr), 0), 2) AS max_margin_inr, "
+    "ROUND(COALESCE(AVG(leverage), 0), 2) AS avg_leverage, "
+    "ROUND(COALESCE(SUM(position_size_inr), 0), 2) AS total_pos_size_inr"
 )
 
 
@@ -177,7 +183,7 @@ def _get_or_sim_strategy(strategy_id: str, fixed_margin: float = 7500.0):
         dy = str(t_copy["exit_dt"])[:10]
         for bucket, key in ((by_y, yr), (by_m, mo), (by_d, dy)):
             b = bucket.setdefault(key, {
-                "key": key, "trades": 0, "wins": 0, "losses": 0, "tp_hits": 0, "sl_hits": 0, "be_hits": 0,
+                "key": key, "trades": 0, "wins": 0, "losses": 0, "tp_hits": 0, "sl_hits": 0, "be_hits": 0, "lock_hits": 0,
                 "tp_hrs": [], "sl_hrs": [], "gross_pnl_inr": 0.0, "expenses_inr": 0.0,
                 "tds_inr": 0.0, "net_pnl_inr": 0.0, "coins": set(),
             })
@@ -191,6 +197,8 @@ def _get_or_sim_strategy(strategy_id: str, fixed_margin: float = 7500.0):
             elif "SL" in er:
                 b["sl_hits"] += 1
                 b["sl_hrs"].append(t_copy["duration_hours"])
+            elif "PROFIT_LOCK" in er:
+                b["lock_hits"] += 1
             elif "BREAKEVEN" in er:
                 b["be_hits"] += 1
             b["gross_pnl_inr"] += float(t_copy["gross_pnl_inr"])
@@ -384,6 +392,7 @@ def api_bot4_strategy_trades():
         if er in ("TP", "TP_HIT") and "TP" not in ter: continue
         if er in ("SL", "SL_HIT") and "SL" not in ter: continue
         if er == "BREAKEVEN_LOCK" and "BREAKEVEN" not in ter: continue
+        if er == "PROFIT_LOCK_40" and "PROFIT_LOCK" not in ter: continue
         filtered.append(t)
 
     total = len(filtered)
@@ -574,6 +583,69 @@ def _resolve_tax_mode(req_mode: str, run_row: dict | None = None) -> str:
     return "43_5"
 
 
+def _parse_sim_margin(val: str) -> float:
+    """Parse optional simulated per-trade INR margin (`0` means use strategy's original margin)."""
+    try:
+        v = float(str(val or "").strip() or 0.0)
+        return v if 100.0 <= v <= 10_000_000.0 else 0.0
+    except Exception:
+        return 0.0
+
+
+def _trade_agg_cols(sim_margin: float = 0.0) -> str:
+    """Return aggregate SQL columns, optionally rescaled per-trade to `sim_margin` INR."""
+    if sim_margin <= 0.0:
+        return _TRADE_AGG_COLS
+    f = f"({sim_margin:.6f} / NULLIF(margin_inr, 0))"
+    return (
+        "COUNT(*) AS trades, "
+        "SUM(CASE WHEN net_pnl_inr > 0 THEN 1 ELSE 0 END) AS wins, "
+        "SUM(CASE WHEN net_pnl_inr <= 0 THEN 1 ELSE 0 END) AS losses, "
+        "SUM(CASE WHEN side = 'LONG' THEN 1 ELSE 0 END) AS longs, "
+        "SUM(CASE WHEN side = 'SHORT' THEN 1 ELSE 0 END) AS shorts, "
+        "SUM(CASE WHEN exit_reason IN ('TP', 'TP_HIT') THEN 1 ELSE 0 END) AS tp_hits, "
+        "SUM(CASE WHEN exit_reason IN ('SL', 'SL_HIT') THEN 1 ELSE 0 END) AS sl_hits, "
+        "SUM(CASE WHEN exit_reason = 'BREAKEVEN_LOCK' THEN 1 ELSE 0 END) AS be_hits, "
+        "SUM(CASE WHEN LEFT(exit_reason, 11) = 'PROFIT_LOCK' THEN 1 ELSE 0 END) AS lock_hits, "
+        "ROUND(100.0 * SUM(CASE WHEN net_pnl_inr > 0 THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 1) AS win_rate_pct, "
+        "GROUP_CONCAT(DISTINCT REPLACE(coin_symbol, 'USDT', '') ORDER BY coin_symbol SEPARATOR ', ') AS unique_coins, "
+        "ROUND(AVG((exit_ts - entry_ts) / 3600000.0), 2) AS avg_duration_hours, "
+        "ROUND(AVG(CASE WHEN exit_reason IN ('TP', 'TP_HIT') THEN (exit_ts - entry_ts) / 3600000.0 END), 2) AS avg_tp_hours, "
+        "ROUND(AVG(CASE WHEN exit_reason IN ('SL', 'SL_HIT') THEN (exit_ts - entry_ts) / 3600000.0 END), 2) AS avg_sl_hours, "
+        f"ROUND(COALESCE(SUM(gross_pnl_inr * {f}), 0), 2) AS gross_pnl_inr, "
+        f"ROUND(COALESCE(SUM((CASE WHEN gross_pnl_inr > 0 THEN gross_pnl_inr ELSE 0 END) * {f}), 0), 2) AS gross_wins_inr, "
+        f"ROUND(COALESCE(SUM((CASE WHEN gross_pnl_inr <= 0 THEN gross_pnl_inr ELSE 0 END) * {f}), 0), 2) AS gross_losses_inr, "
+        f"ROUND(COALESCE(SUM((fee_inr + gst_inr + funding_inr + slippage_inr) * {f}), 0), 2) AS expenses_inr, "
+        f"ROUND(COALESCE(SUM(tds_withheld_inr * {f}), 0), 2) AS tds_inr, "
+        f"ROUND(COALESCE(SUM(tax_estimate_inr * {f}), 0), 2) AS tax_inr, "
+        f"ROUND(COALESCE(SUM((CASE WHEN tax_estimate_inr > 0 THEN tax_estimate_inr WHEN net_pnl_inr > 0 THEN ROUND(net_pnl_inr * 0.312, 2) ELSE 0 END) * {f}), 0), 2) AS sum_115bbh_tax_inr, "
+        f"ROUND(COALESCE(SUM(net_pnl_inr * {f}), 0), 2) AS net_pnl_inr, "
+        f"ROUND(COALESCE(SUM(margin_inr * {f}), 0), 2) AS total_margin_inr, "
+        f"ROUND(COALESCE(AVG(margin_inr * {f}), 0), 2) AS avg_margin_inr, "
+        f"ROUND(COALESCE(MAX(margin_inr * {f}), 0), 2) AS max_margin_inr, "
+        "ROUND(COALESCE(AVG(leverage), 0), 2) AS avg_leverage, "
+        f"ROUND(COALESCE(SUM(position_size_inr * {f}), 0), 2) AS total_pos_size_inr"
+    )
+
+
+def _scale_trade_row(row: dict, sim_margin: float) -> dict:
+    """Scale an individual trade row linearly to `sim_margin` INR per trade."""
+    if sim_margin <= 0.0:
+        return row
+    orig_m = float(row.get("margin_inr") or 0.0)
+    if orig_m <= 0.0:
+        return row
+    fac = sim_margin / orig_m
+    for col in (
+        "margin_inr", "position_size_inr", "qty", "gross_pnl_inr",
+        "fee_inr", "gst_inr", "funding_inr", "slippage_inr",
+        "total_costs_inr", "tds_withheld_inr", "tax_estimate_inr", "net_pnl_inr",
+    ):
+        if col in row and row[col] is not None:
+            row[col] = round(float(row[col]) * fac, 4 if col == "qty" else 2)
+    return row
+
+
 def _attach_post_tax(row: dict, tax_mode: str = "115bbh") -> dict:
     """
     Attach consistent 31.2% tax & True Net in Pocket across Trades, Days, Months & Years:
@@ -603,12 +675,98 @@ def _attach_post_tax(row: dict, tax_mode: str = "115bbh") -> dict:
     return row
 
 
+def _compute_peak_concurrent_stats(run_id: str, coin: str = "", year: str = "", month: str = "", sim_margin: float = 0.0) -> dict:
+    """Compute peak simultaneous open slots & INR margin across the whole run and per Year / Month / Day."""
+    from datetime import datetime, timezone
+    where = ["run_id = %s"]
+    params: list = [run_id]
+    if coin:
+        where.append("coin_symbol = %s")
+        params.append(coin)
+    rows = _query_dicts(
+        f"SELECT entry_ts, exit_ts, margin_inr, DATE(exit_dt) AS exit_date FROM backtest_trades WHERE {' AND '.join(where)} ORDER BY entry_ts ASC",
+        tuple(params),
+    )
+    events = []
+    for r in rows:
+        ets = int(r.get("entry_ts") or 0)
+        xts = max(int(r.get("exit_ts") or 0), ets + 1)
+        m = sim_margin if sim_margin > 0.0 else float(r.get("margin_inr") or 0.0)
+        xd = str(r.get("exit_date") or "")
+        events.append((ets, 1, m, xd))
+        events.append((xts, -1, -m, xd))
+    events.sort(key=lambda x: (x[0], x[1]))
+
+    cur_slots, cur_margin = 0, 0.0
+    overall = {"peak_slots": 0, "peak_margin_inr": 0.0}
+    filtered = {"peak_slots": 0, "peak_margin_inr": 0.0}
+    by_year, by_month, by_date = {}, {}, {}
+
+    def _bump(bucket: dict, k, sl: int, mg: float):
+        prev = bucket.get(k)
+        if not prev or mg > prev["peak_margin_inr"] or (mg == prev["peak_margin_inr"] and sl > prev["peak_slots"]):
+            bucket[k] = {"peak_slots": sl, "peak_margin_inr": round(mg, 2)}
+
+    for ts, delta, dm, xd in events:
+        if delta > 0:
+            cur_slots += 1
+            cur_margin += dm
+            dt = datetime.fromtimestamp(ts / 1000.0, tz=timezone.utc)
+            yr_s, mo_s, dy_s = str(dt.year), dt.strftime("%Y-%m"), dt.strftime("%Y-%m-%d")
+            _bump(overall, "all", cur_slots, cur_margin)
+            _bump(by_year, dt.year, cur_slots, cur_margin)
+            _bump(by_month, mo_s, cur_slots, cur_margin)
+            _bump(by_date, dy_s, cur_slots, cur_margin)
+            if (not year or yr_s == str(year)) and (not month or mo_s == str(month)):
+                _bump(filtered, "all", cur_slots, cur_margin)
+        else:
+            if xd:
+                try:
+                    x_yr = int(xd[:4])
+                    _bump(by_year, x_yr, max(1, cur_slots), max(abs(dm), cur_margin))
+                    _bump(by_month, xd[:7], max(1, cur_slots), max(abs(dm), cur_margin))
+                    _bump(by_date, xd, max(1, cur_slots), max(abs(dm), cur_margin))
+                except Exception:
+                    pass
+            cur_slots = max(0, cur_slots - 1)
+            cur_margin = max(0.0, cur_margin + dm)
+
+    return {
+        "overall": overall.get("all", {"peak_slots": 0, "peak_margin_inr": 0.0}),
+        "filtered": filtered.get("all", {"peak_slots": 0, "peak_margin_inr": 0.0}),
+        "by_year": by_year,
+        "by_month": by_month,
+        "by_date": by_date,
+    }
+
+
+def _build_period_totals(rows: list, agg_row: dict, start_cap: float, peak_info: dict, roi_key: str = "annual_roi_pct") -> dict:
+    """Build exact Totals row matching the visible sub-rows' sums (including tax & true net pocket)."""
+    tot = dict(agg_row or {})
+    tot_trades = int(tot.get("trades") or 0)
+    tot_wins = int(tot.get("wins") or 0)
+    tot["wins"] = tot_wins
+    tot["losses"] = int(tot.get("losses") or 0)
+    tot["trades"] = tot_trades
+    tot["win_rate_pct"] = round(100.0 * tot_wins / tot_trades, 1) if tot_trades > 0 else 0.0
+    tot["tax_inr"] = round(sum(float(r.get("tax_inr") or 0.0) for r in rows), 2)
+    tot["est_tax_inr"] = tot["tax_inr"]
+    tot["net_post_tax_inr"] = round(sum(float(r.get("net_post_tax_inr") or 0.0) for r in rows), 2)
+    tot["net_in_pocket_inr"] = tot["net_post_tax_inr"]
+    tot[roi_key] = round((tot["net_post_tax_inr"] / start_cap) * 100.0, 2) if start_cap > 0 else 0.0
+    tot["peak_slots"] = int((peak_info or {}).get("peak_slots") or 0)
+    tot["peak_margin_inr"] = round(float((peak_info or {}).get("peak_margin_inr") or 0.0), 2)
+    return tot
+
+
 @app.route("/api/backtest/drilldown/<run_id>")
 def api_backtest_drilldown(run_id):
     """Year -> Coin -> Month -> Paginated Day breakdown computed directly from backtest_trades."""
     run = _query_dicts("SELECT * FROM backtest_runs WHERE run_id=%s", (run_id,))
     run_row = run[0] if run else None
     tax_mode = _resolve_tax_mode(request.args.get("tax_mode", "auto"), run_row)
+    sim_margin = _parse_sim_margin(request.args.get("sim_margin", ""))
+    agg_cols = _trade_agg_cols(sim_margin)
     year = request.args.get("year", "").strip()
     coin = request.args.get("coin", "").strip().upper()
     month = request.args.get("month", "").strip()
@@ -616,27 +774,40 @@ def api_backtest_drilldown(run_id):
     day_size = min(200, max(5, int(request.args.get("day_size", "30"))))
 
     yearly = _query_dicts(
-        f"SELECT YEAR(exit_dt) AS year, {_TRADE_AGG_COLS} FROM backtest_trades "
+        f"SELECT YEAR(exit_dt) AS year, {agg_cols} FROM backtest_trades "
         "WHERE run_id=%s GROUP BY YEAR(exit_dt) ORDER BY year ASC",
         (run_id,),
     )
-    start_cap = float((run_row or {}).get("initial_capital_inr") or 30000.0)
+    orig_start_cap = float((run_row or {}).get("initial_capital_inr") or 30000.0)
+    orig_avg_row = _query_dicts("SELECT AVG(margin_inr) AS avg_m FROM backtest_trades WHERE run_id=%s", (run_id,))
+    orig_avg_m = float((orig_avg_row[0].get("avg_m") if orig_avg_row else 0.0) or 0.0)
+    start_cap = round(orig_start_cap * (sim_margin / orig_avg_m), 2) if (sim_margin > 0.0 and orig_avg_m > 0.0) else orig_start_cap
+
     ym_roi = {
         int(r["year"]): float(r.get("annual_roi_pct") or 0)
         for r in _query_dicts("SELECT year, annual_roi_pct FROM yearly_metrics WHERE run_id=%s", (run_id,))
     }
     eq = start_cap
     equity_curve = [round(eq, 2)]
+    conc_all = _compute_peak_concurrent_stats(run_id, coin=coin, year=year, month=month, sim_margin=sim_margin)
     for y in yearly:
         yr_num = int(y["year"])
-        y["year_window"] = f"{yr_num} ({yr_num}-{yr_num + 1})"
+        y["year_window"] = f"{yr_num} (Jan–Dec)"
         _attach_post_tax(y, tax_mode=tax_mode)
-        y["annual_roi_pct"] = round((y["net_post_tax_inr"] / start_cap) * 100.0, 2) if tax_mode == "115bbh" else ym_roi.get(yr_num, round((y["net_pnl_inr"] / start_cap) * 100.0, 2))
+        y["annual_roi_pct"] = round((y["net_post_tax_inr"] / start_cap) * 100.0, 2) if (tax_mode == "115bbh" or sim_margin > 0.0) else ym_roi.get(yr_num, round((y["net_pnl_inr"] / start_cap) * 100.0, 2))
+        pk = conc_all["by_year"].get(yr_num, {"peak_slots": 1, "peak_margin_inr": float(y.get("max_margin_inr") or 0)})
+        y["peak_slots"] = pk["peak_slots"]
+        y["peak_margin_inr"] = pk["peak_margin_inr"]
         eq += y["net_post_tax_inr"]
         equity_curve.append(round(eq, 2))
 
+    yearly_agg = _query_dicts(f"SELECT {agg_cols} FROM backtest_trades WHERE run_id=%s", (run_id,))[0] if yearly else {}
+    yearly_totals = _build_period_totals(yearly, yearly_agg, start_cap, conc_all["overall"], roi_key="annual_roi_pct")
+
     if run_row is not None:
         run_row["effective_tax_mode"] = tax_mode
+        run_row["effective_sim_margin_inr"] = sim_margin
+        run_row["effective_start_capital_inr"] = start_cap
         run_row["effective_tax_inr"] = round(sum(y["tax_inr"] for y in yearly), 2)
         run_row["effective_net_pocket_inr"] = round(sum(y["net_post_tax_inr"] for y in yearly), 2)
 
@@ -646,7 +817,7 @@ def api_backtest_drilldown(run_id):
         c_where.append("YEAR(exit_dt) = %s")
         c_params.append(int(year))
     coins = _query_dicts(
-        f"SELECT coin_symbol, {_TRADE_AGG_COLS} FROM backtest_trades "
+        f"SELECT coin_symbol, {agg_cols} FROM backtest_trades "
         f"WHERE {' AND '.join(c_where)} GROUP BY coin_symbol ORDER BY net_pnl_inr DESC",
         tuple(c_params),
     )
@@ -660,43 +831,63 @@ def api_backtest_drilldown(run_id):
         m_params.append(coin)
     m_order = "ASC" if year else "DESC"
     monthly = _query_dicts(
-        f"SELECT DATE_FORMAT(exit_dt, '%%Y-%%m') AS month_key, {_TRADE_AGG_COLS} FROM backtest_trades "
+        f"SELECT DATE_FORMAT(exit_dt, '%%Y-%%m') AS month_key, {agg_cols} FROM backtest_trades "
         f"WHERE {' AND '.join(m_where)} GROUP BY DATE_FORMAT(exit_dt, '%%Y-%%m') ORDER BY month_key {m_order}",
         tuple(m_params),
     )
     for m in monthly:
         _attach_post_tax(m, tax_mode=tax_mode)
         m["monthly_roi_pct"] = round((m["net_post_tax_inr"] / start_cap) * 100.0, 1)
+        pk_m = conc_all["by_month"].get(str(m["month_key"]), {"peak_slots": 1, "peak_margin_inr": float(m.get("max_margin_inr") or 0)})
+        m["peak_slots"] = pk_m["peak_slots"]
+        m["peak_margin_inr"] = pk_m["peak_margin_inr"]
+    m_agg = _query_dicts(f"SELECT {agg_cols} FROM backtest_trades WHERE {' AND '.join(m_where)}", tuple(m_params))[0] if monthly else {}
+    monthly_totals = _build_period_totals(monthly, m_agg, start_cap, conc_all["filtered"], roi_key="monthly_roi_pct")
 
     # Paginated Day breakdown inside selected Year + Coin + Month
     d_where, d_params = list(m_where), list(m_params)
     if month:
         d_where.append("DATE_FORMAT(exit_dt, '%%Y-%%m') = %s")
         d_params.append(month)
-    day_total = _query_dicts(
-        f"SELECT COUNT(DISTINCT DATE(exit_dt)) AS cnt FROM backtest_trades WHERE {' AND '.join(d_where)}",
+    all_days_for_tot = _query_dicts(
+        f"SELECT DATE(exit_dt) AS trade_date, {agg_cols} FROM backtest_trades "
+        f"WHERE {' AND '.join(d_where)} GROUP BY DATE(exit_dt)",
         tuple(d_params),
-    )[0]["cnt"]
+    )
+    for d in all_days_for_tot:
+        _attach_post_tax(d, tax_mode=tax_mode)
+    d_agg = _query_dicts(f"SELECT {agg_cols} FROM backtest_trades WHERE {' AND '.join(d_where)}", tuple(d_params))[0] if all_days_for_tot else {}
+    daily_totals = _build_period_totals(all_days_for_tot, d_agg, start_cap, conc_all["filtered"], roi_key="daily_roi_pct")
+    daily_totals["days_count"] = len(all_days_for_tot)
+
+    day_total = len(all_days_for_tot)
     day_total_pages = max(1, (int(day_total) + day_size - 1) // day_size)
     day_page = min(day_page, day_total_pages)
     day_offset = (day_page - 1) * day_size
     daily = _query_dicts(
-        f"SELECT DATE(exit_dt) AS trade_date, {_TRADE_AGG_COLS} FROM backtest_trades "
+        f"SELECT DATE(exit_dt) AS trade_date, {agg_cols} FROM backtest_trades "
         f"WHERE {' AND '.join(d_where)} GROUP BY DATE(exit_dt) ORDER BY trade_date DESC LIMIT %s OFFSET %s",
         tuple(d_params + [day_size, day_offset]),
     )
     for d in daily:
         _attach_post_tax(d, tax_mode=tax_mode)
+        pk_d = conc_all["by_date"].get(str(d["trade_date"]), {"peak_slots": 1, "peak_margin_inr": float(d.get("max_margin_inr") or 0)})
+        d["peak_slots"] = pk_d["peak_slots"]
+        d["peak_margin_inr"] = pk_d["peak_margin_inr"]
 
     return jsonify({
         "run": run_row,
         "tax_mode": tax_mode,
+        "sim_margin_inr": sim_margin,
         "filters": {"year": year, "coin": coin, "month": month},
         "equity_curve": equity_curve,
         "yearly": yearly,
+        "yearly_totals": yearly_totals,
         "coins": coins,
         "monthly": monthly,
+        "monthly_totals": monthly_totals,
         "daily": daily,
+        "daily_totals": daily_totals,
         "day_pagination": {
             "page": day_page,
             "page_size": day_size,
@@ -765,7 +956,7 @@ def _attach_post_exit_status(row: dict) -> dict:
             pe = {"tag": "TP_GOOD", "badge": f"✅ +{extra_r:.1f}R EXTRA", "tone": "blue", "detail": f"Moved +{extra_pct:.1f}% more past TP"}
         else:
             pe = {"tag": "TP_OPTIMAL", "badge": "🎯 OPTIMAL TP", "tone": "green", "detail": f"Max +{extra_pct:.1f}% past TP (reversed)"}
-    elif "BREAKEVEN" in reason or "BEL" in reason:
+    elif "BREAKEVEN" in reason or "BEL" in reason or "PROFIT_LOCK" in reason:
         pe = {"tag": "BEL_CHOPPY", "badge": "⚖️ BEL CHOPPY", "tone": "blue", "detail": "Stayed between Init SL & TP (72h)"}
         for h, l in zip(fut_h, fut_l):
             if (side == "LONG" and float(l) <= sl) or (side == "SHORT" and float(h) >= sl):
@@ -804,6 +995,8 @@ def api_backtest_trades():
     run_id = request.args.get("run_id", "").strip()
     run_row = _query_dicts("SELECT tax_model FROM backtest_runs WHERE run_id=%s", (run_id,))[0] if run_id else None
     tax_mode = _resolve_tax_mode(request.args.get("tax_mode", "auto"), run_row)
+    sim_margin = _parse_sim_margin(request.args.get("sim_margin", ""))
+    agg_cols = _trade_agg_cols(sim_margin)
     page = max(1, int(request.args.get("page", "1")))
     default_ps = request.args.get("limit", "25")
     page_size = min(200, max(1, int(request.args.get("page_size", default_ps))))
@@ -819,10 +1012,21 @@ def api_backtest_trades():
         f"SELECT *, ROUND((exit_ts - entry_ts) / 3600000.0, 2) AS duration_hours "
         f"FROM backtest_trades WHERE {where_sql} ORDER BY entry_ts DESC LIMIT %s OFFSET %s"
     )
-    rows = [_attach_post_exit_status(_attach_post_tax(r, tax_mode=tax_mode)) for r in _query_dicts(sql, tuple(params + [page_size, offset]))]
+    rows = [_attach_post_exit_status(_attach_post_tax(_scale_trade_row(r, sim_margin), tax_mode=tax_mode)) for r in _query_dicts(sql, tuple(params + [page_size, offset]))]
+    agg = _query_dicts(f"SELECT {agg_cols} FROM backtest_trades WHERE {where_sql}", tuple(params))[0] if total_count > 0 else {}
+    if agg:
+        if tax_mode == "115bbh":
+            agg["tax_inr"] = float(agg.get("sum_115bbh_tax_inr") or 0.0)
+        else:
+            net_p = float(agg.get("net_pnl_inr") or 0.0)
+            agg["tax_inr"] = round(net_p * 0.312, 2) if net_p > 0 else 0.0
+        agg["est_tax_inr"] = agg["tax_inr"]
+        agg["net_in_pocket_inr"] = round(float(agg.get("net_pnl_inr") or 0.0) - agg["tax_inr"], 2)
     return jsonify({
         "trades": rows,
+        "summary": agg,
         "tax_mode": tax_mode,
+        "sim_margin_inr": sim_margin,
         "page": page,
         "page_size": page_size,
         "total_count": total_count,
@@ -833,8 +1037,9 @@ def api_backtest_trades():
 @app.route("/api/backtest/export/<run_id>")
 def api_backtest_export_csv(run_id):
     """Download complete chronological trade-by-trade CSV for a backtest run."""
-    run_rows = _query_dicts("SELECT tax_model FROM backtest_runs WHERE run_id=%s", (run_id,))
+    run_rows = _query_dicts("SELECT tax_model, initial_capital_inr FROM backtest_runs WHERE run_id=%s", (run_id,))
     tax_mode = _resolve_tax_mode(request.args.get("tax_mode", "auto"), run_rows[0] if run_rows else None)
+    sim_margin = _parse_sim_margin(request.args.get("sim_margin", ""))
     sql = (
         "SELECT trade_id, run_id, entry_dt, exit_dt, "
         "ROUND((exit_ts - entry_ts) / 3600000.0, 2) AS duration_hours, "
@@ -849,8 +1054,12 @@ def api_backtest_export_csv(run_id):
     rows = _query_dicts(sql, (run_id,))
     output = io.StringIO()
     if rows:
+        orig_avg_m = sum(float(r.get("margin_inr") or 0.0) for r in rows) / max(1, len(rows))
+        orig_cap = float((run_rows[0].get("initial_capital_inr") if run_rows else 30000.0) or 30000.0)
+        eff_cap = round(orig_cap * (sim_margin / orig_avg_m), 2) if (sim_margin > 0.0 and orig_avg_m > 0.0) else orig_cap
         cum_pre, cum_pkt = 0.0, 0.0
         for idx, r in enumerate(rows, 1):
+            _scale_trade_row(r, sim_margin)
             r["trade_no"] = idx
             r["pre_tax_net_inr"] = round(float(r["net_pnl_inr"] or 0.0), 2)
             _attach_post_tax(r, tax_mode=tax_mode)
@@ -858,7 +1067,7 @@ def api_backtest_export_csv(run_id):
             cum_pkt += r["net_in_pocket_inr"]
             r["cum_pre_tax_net_inr"] = round(cum_pre, 2)
             r["cum_net_in_pocket_inr"] = round(cum_pkt, 2)
-            r["wallet_after_tax_inr"] = round(30000.0 + cum_pkt, 2)
+            r["wallet_after_tax_inr"] = round(eff_cap + cum_pkt, 2)
         cols = [
             "trade_no", "trade_id", "run_id", "entry_dt", "exit_dt", "duration_hours",
             "coin_symbol", "trading_pair", "strategy_id", "strategy_version", "timeframe", "side",
@@ -1062,6 +1271,60 @@ def api_ingest_15m():
     job_id = f"INGEST_15M_{int(time.time())}"
     threading.Thread(target=lambda: ingest_all_csvs(only_timeframes=["15m"], job_id=job_id), daemon=True).start()
     return jsonify({"status": "STARTED", "job_id": job_id})
+
+
+@app.route("/api/simulator/examples")
+def api_simulator_examples():
+    """Return latest PROFIT_LOCK_40, BREAKEVEN_LOCK, TP_HIT, and SL_HIT example trades for visual replay."""
+    run_id = request.args.get("run_id", "RUN_5210B9415243").strip()
+    examples = []
+    for reason in ("PROFIT_LOCK_40", "BREAKEVEN_LOCK", "TP_HIT", "SL_HIT"):
+        rows = _query_dicts(
+            "SELECT trade_id, coin_symbol, side, timeframe, entry_dt, exit_dt, entry_price, exit_price, "
+            "stop_loss, take_profit, margin_inr, leverage, exit_reason, net_pnl_inr, tax_estimate_inr, strategy_id "
+            "FROM backtest_trades WHERE run_id=%s AND exit_reason=%s ORDER BY entry_ts DESC LIMIT 2",
+            (run_id, reason),
+        )
+        examples.extend(rows)
+    return jsonify({"run_id": run_id, "examples": examples})
+
+
+@app.route("/api/simulator/replay_trade")
+def api_simulator_replay_trade():
+    """Return chronological DB candles & exact strategy BE parameters for a historical trade."""
+    trade_id = int(request.args.get("trade_id", 25264))
+    rows = _query_dicts("SELECT * FROM backtest_trades WHERE trade_id=%s LIMIT 1", (trade_id,))
+    if not rows:
+        return jsonify({"error": "Trade not found"}), 404
+    t = rows[0]
+    p_rows = _query_dicts("SELECT params_json FROM strategy_parameters WHERE strategy_id=%s LIMIT 1", (t["strategy_id"],))
+    params = json.loads(p_rows[0]["params_json"]) if (p_rows and p_rows[0].get("params_json")) else {}
+    tf = t.get("timeframe") or "4h"
+    step_ms = 3_600_000 if tf == "1h" else (900_000 if tf == "15m" else 14_400_000)
+    from_ts = int(t["entry_ts"]) - step_ms * 3
+    to_ts = int(t["exit_ts"]) + step_ms * 4
+    bars = _query_dicts(
+        "SELECT hc.timestamp_ms AS ts, hc.open, hc.high, hc.low, hc.close, hc.volume "
+        "FROM historical_candles hc JOIN coins c ON hc.coin_id = c.coin_id "
+        "WHERE c.symbol=%s AND hc.timeframe=%s AND hc.timestamp_ms BETWEEN %s AND %s ORDER BY hc.timestamp_ms ASC",
+        (t["coin_symbol"], tf, from_ts, to_ts),
+    )
+    return jsonify({
+        "trade": t,
+        "be_trigger_r": float(params.get("be_trigger_r", 1.0)),
+        "trail_atr_mult": float(params.get("trail_atr_mult", 0.0)),
+        "bars": bars,
+    })
+
+
+@app.route("/api/simulator/live_1m")
+def api_simulator_live_1m():
+    """Fetch recent live 1-minute Binance candles for real-time 1-minute micro-replay or live watch."""
+    coin = request.args.get("coin", "ADAUSDT").strip().upper()
+    limit = max(15, min(120, int(request.args.get("limit", 60))))
+    since_ms = int(time.time() * 1000) - limit * 60_000
+    bars = superbot_app.scanner.fetch_bars_since(coin, since_ms=since_ms, interval="1m")
+    return jsonify({"coin": coin, "interval": "1m", "bars": bars[-limit:]})
 
 
 if __name__ == "__main__":

@@ -1,0 +1,468 @@
+"""Comprehensive End-to-End Lifecycle & Pre-Live Verification Suite for Super Bot.
+
+Tests every live/paper execution state transition, intra-bar replay boundary, concurrency
+race guard, strategy parameter parity, supervisor vetoes, DRY_RUN safety interlock, and API
+endpoints — while cleaning up every synthetic test record from MariaDB in `finally`.
+"""
+import json
+import threading
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from superbot.db import get_raw_connection, init_schema
+from superbot.engine_execution import ExecutionManager
+from superbot.engine_scanner import IntelligentScanner
+from superbot.engine_supervisor import IndependentSupervisor
+from superbot.orchestrator import superbot_app
+from superbot.settings import RISK_CONFIG, get_coindcx_safe_leverage
+from app import app
+
+
+CREATED_POS_IDS = []
+TEST_TAG = f"TEST_SUITE_{uuid.uuid4().hex[:6].upper()}"
+
+
+def _make_proposal(
+    coin="SOLUSDT",
+    side="LONG",
+    price=100.0,
+    sl=96.0,
+    tp=108.0,
+    be_trigger_r=1.0,
+    timeframe="4h",
+):
+    return {
+        "coin_symbol": coin,
+        "trading_pair": f"B-{coin.replace('USDT', '')}_USDT",
+        "strategy_id": TEST_TAG,
+        "strategy_version": 1,
+        "timeframe": timeframe,
+        "signal": side,
+        "price": float(price),
+        "stop_loss": float(sl),
+        "initial_stop_loss": float(sl),
+        "take_profit": float(tp),
+        "be_trigger_r": float(be_trigger_r),
+        "oos_pf": 2.5,
+        "oos_wr": 65.0,
+        "oos_expectancy": 250.0,
+        "htf_trend": "BULLISH" if side == "LONG" else "BEARISH",
+        "btc_regime": "BULLISH" if side == "LONG" else "BEARISH",
+        "btc_correlation": 0.75,
+        "wick_trap": False,
+        "market_condition": "BULLISH" if side == "LONG" else "BEARISH",
+    }
+
+
+def _make_sizing(margin=10000.0, lev=5.0, price=100.0):
+    return {
+        "margin_inr": float(margin),
+        "leverage": float(lev),
+        "qty": round((margin * lev) / price, 6),
+    }
+
+
+def _set_opened_at(pos_id: str, opened_dt: datetime, updated_dt: datetime = None):
+    upd = updated_dt or opened_dt
+    conn = get_raw_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE active_positions SET opened_at=%s, updated_at=%s WHERE position_id=%s",
+                (opened_dt.strftime("%Y-%m-%d %H:%M:%S"), upd.strftime("%Y-%m-%d %H:%M:%S"), pos_id),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _ms(dt_obj: datetime) -> int:
+    return int(dt_obj.replace(tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def _cleanup_test_rows():
+    conn = get_raw_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM active_positions WHERE strategy_id=%s", (TEST_TAG,))
+            cur.execute("DELETE FROM paper_trades WHERE strategy_id=%s", (TEST_TAG,))
+            cur.execute("DELETE FROM risk_events WHERE message LIKE %s OR details_json LIKE %s", (f"%{TEST_TAG}%", f"%{TEST_TAG}%"))
+            if CREATED_POS_IDS:
+                placeholders = ",".join(["%s"] * len(CREATED_POS_IDS))
+                cur.execute(f"DELETE FROM fees_and_taxes WHERE ref_trade_id IN ({placeholders})", tuple(CREATED_POS_IDS))
+                cur.execute(f"DELETE FROM execution_logs WHERE order_id IN ({placeholders})", tuple(CREATED_POS_IDS))
+            cur.execute("DELETE FROM execution_logs WHERE details_json LIKE %s", (f"%{TEST_TAG}%",))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _open_clean(exe: ExecutionManager, prop: dict, sizing: dict, opened_dt: datetime) -> str:
+    # Ensure no lingering position for same coin from previous test step
+    conn = get_raw_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM active_positions WHERE coin_symbol=%s AND strategy_id=%s", (prop["coin_symbol"], TEST_TAG))
+        conn.commit()
+    finally:
+        conn.close()
+    pid = exe.open_position(prop, sizing)
+    assert pid is not None, f"Failed to open {prop['coin_symbol']}"
+    CREATED_POS_IDS.append(pid)
+    _set_opened_at(pid, opened_dt)
+    return pid
+
+
+def test_1_schema_and_dry_run_guard():
+    print("[1/10] Testing schema & DRY_RUN=True LIVE-mode safety interlock...")
+    info = init_schema()
+    assert len(info["tables"]) >= 21
+    conn = get_raw_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SHOW COLUMNS FROM active_positions")
+            cols = {r[0] for r in cur.fetchall()}
+            for req in ("initial_stop_loss", "be_trigger_r", "be_locked_at", "stage3_locked", "stage3_locked_at"):
+                assert req in cols, f"Missing column {req} on active_positions"
+    finally:
+        conn.close()
+
+    exe_live_blocked = ExecutionManager()
+    exe_live_blocked.mode = "LIVE"
+    raised = False
+    try:
+        exe_live_blocked.open_position(_make_proposal(), _make_sizing())
+    except RuntimeError:
+        raised = True
+    assert raised, "LIVE execution MUST raise RuntimeError while DRY_RUN=True / no explicit approval!"
+    print("   OK: Schema complete & LIVE safety lock verified.")
+
+
+def test_2_initial_sl_hit_long_and_short(exe: ExecutionManager):
+    print("[2/10] Testing proper Initial SL_HIT (LONG & SHORT, no false BE)...")
+    t0 = datetime(2026, 12, 10, 10, 0, 0)
+    # LONG: entry 100, init_sl 96 (-4R=4), tp 108
+    pid_l = _open_clean(exe, _make_proposal("TEST2USDT", "LONG", 100.0, 96.0, 108.0, 1.0), _make_sizing(), t0)
+    # Move to +0.75R (103.0 < 104.0): BE must stay OFF
+    bars1 = [{"ts": _ms(t0 + timedelta(minutes=1)), "open": 100.0, "high": 103.0, "low": 99.5, "close": 102.5}]
+    closed = exe.update_and_manage_positions({"TEST2USDT": 102.5}, {"TEST2USDT": bars1}, now_dt=t0 + timedelta(minutes=2))
+    assert closed == []
+    pos = next(p for p in exe.get_open_positions() if p["position_id"] == pid_l)
+    assert not pos["breakeven_locked"] and float(pos["stop_loss"]) == 96.0 and float(pos["initial_stop_loss"]) == 96.0
+
+    # Spike down through SL (low=95.7 <= 96.0)
+    bars2 = [{"ts": _ms(t0 + timedelta(minutes=2)), "open": 102.5, "high": 102.6, "low": 95.7, "close": 96.2}]
+    closed = exe.update_and_manage_positions({"TEST2USDT": 96.2}, {"TEST2USDT": bars2}, now_dt=t0 + timedelta(minutes=3))
+    assert len(closed) == 1 and closed[0]["exit_reason"] == "SL_HIT" and abs(closed[0]["exit_price"] - 96.0) < 1e-6
+    assert closed[0]["net_pnl_inr"] < 0
+
+    # SHORT: entry 100, init_sl 104, tp 92
+    pid_s = _open_clean(exe, _make_proposal("TEST2USDT", "SHORT", 100.0, 104.0, 92.0, 1.0), _make_sizing(), t0)
+    bars_s1 = [{"ts": _ms(t0 + timedelta(minutes=1)), "open": 100.0, "high": 100.5, "low": 97.2, "close": 97.5}]  # +0.70R
+    assert exe.update_and_manage_positions({"TEST2USDT": 97.5}, {"TEST2USDT": bars_s1}, now_dt=t0 + timedelta(minutes=2)) == []
+    pos_s = next(p for p in exe.get_open_positions() if p["position_id"] == pid_s)
+    assert not pos_s["breakeven_locked"] and float(pos_s["stop_loss"]) == 104.0
+
+    bars_s2 = [{"ts": _ms(t0 + timedelta(minutes=2)), "open": 97.5, "high": 104.3, "low": 97.4, "close": 103.9}]
+    closed_s = exe.update_and_manage_positions({"TEST2USDT": 103.9}, {"TEST2USDT": bars_s2}, now_dt=t0 + timedelta(minutes=3))
+    assert len(closed_s) == 1 and closed_s[0]["exit_reason"] == "SL_HIT" and abs(closed_s[0]["exit_price"] - 104.0) < 1e-6
+    print("   OK: Initial SL_HIT verified for both LONG & SHORT.")
+
+
+def test_3_opening_candle_and_lock_boundary_bug(exe: ExecutionManager):
+    print("[3/10] Testing opening-candle pre-entry wick guard & post-lock boundary (1m anti-replay)...")
+    # Opening-candle mid-minute (16:00:23) pre-entry wick guard using isolated TEST3USDT
+    t_open = datetime(2026, 12, 10, 16, 0, 23)
+    pid = _open_clean(exe, _make_proposal("TEST3USDT", "SHORT", 59.12, 61.78, 53.35, 1.0), _make_sizing(25000.0, 5.0, 59.12), t_open)
+
+    # The 16:00:00 bar had a huge pre-entry wick low=55.50 BEFORE 16:00:23!
+    # The 16:01:00 bar post-entry stays harmless [59.05 .. 59.25].
+    bars = [
+        {"ts": _ms(datetime(2026, 12, 10, 16, 0, 0)), "open": 59.0, "high": 59.3, "low": 55.50, "close": 59.12},
+        {"ts": _ms(datetime(2026, 12, 10, 16, 1, 0)), "open": 59.12, "high": 59.25, "low": 59.05, "close": 59.15},
+    ]
+    closed = exe.update_and_manage_positions({"TEST3USDT": 59.15}, {"TEST3USDT": bars}, now_dt=datetime(2026, 12, 10, 16, 1, 30))
+    assert closed == []
+    pos = next(p for p in exe.get_open_positions() if p["position_id"] == pid)
+    assert not pos["breakeven_locked"], "BUG: pre-entry 16:00:00 candle falsely triggered BE lock!"
+    assert float(pos["stop_loss"]) == 61.78
+
+    # Now 16:02:00 bar drops to 56.40 (+1.02R -> BE locks @ 58.854), AND its high was 59.10 (above 58.854!)
+    # Causal check MUST lock BE at end of 16:02:00 bar (= 16:03:00), NOT stop out on 16:02:00's own 59.10!
+    bars_trigger = bars + [
+        {"ts": _ms(datetime(2026, 12, 10, 16, 2, 0)), "open": 59.10, "high": 59.10, "low": 56.40, "close": 56.60},
+    ]
+    closed2 = exe.update_and_manage_positions({"TEST3USDT": 56.60}, {"TEST3USDT": bars_trigger}, now_dt=datetime(2026, 12, 10, 16, 2, 45))
+    assert closed2 == []
+    pos = next(p for p in exe.get_open_positions() if p["position_id"] == pid)
+    assert pos["breakeven_locked"] and abs(float(pos["stop_loss"]) - 58.854) < 1e-4
+
+    # Now re-run update with SAME bars_trigger (simulating restart / next cycle BEFORE 16:03:00 bar exists):
+    # MUST NOT replay 16:02:00 high=59.10 against newly locked BE SL 58.854!
+    closed3 = exe.update_and_manage_positions({"TEST3USDT": 56.70}, {"TEST3USDT": bars_trigger}, now_dt=datetime(2026, 12, 10, 16, 2, 55))
+    assert closed3 == [], "BUG: Re-replayed lock bar's high against tightened BE stop!"
+
+    # Clean up via manual close so TEST3USDT slot is free
+    exe.close_position_manual(pid)
+    print("   OK: Pre-entry candle & lock boundary replay strictly guarded.")
+
+
+def test_4_be_lock_and_breakeven_exit(exe: ExecutionManager):
+    print("[4/10] Testing +1.0R BE_LOCK -> BREAKEVEN_LOCK exit & immutable initial_stop_loss (LONG & SHORT)...")
+    t0 = datetime(2026, 12, 10, 12, 0, 0)
+    # LONG: entry 100, sl 95 (R=5), tp 115 (15pt), BE +0.10R = 100.50, S3 @ 70% = 110.5
+    pid = _open_clean(exe, _make_proposal("TEST4USDT", "LONG", 100.0, 95.0, 115.0, 1.0), _make_sizing(), t0)
+    # Touch +1.10R = 105.50 (< 110.5 Stage-3)
+    b1 = [{"ts": _ms(t0 + timedelta(minutes=1)), "open": 100.0, "high": 105.50, "low": 99.8, "close": 104.0}]
+    assert exe.update_and_manage_positions({"TEST4USDT": 104.0}, {"TEST4USDT": b1}, now_dt=t0 + timedelta(minutes=2)) == []
+    pos = next(p for p in exe.get_open_positions() if p["position_id"] == pid)
+    assert pos["breakeven_locked"] and not pos["stage3_locked"]
+    assert abs(float(pos["stop_loss"]) - 100.50) < 1e-6
+    assert abs(float(pos["initial_stop_loss"]) - 95.0) < 1e-6
+
+    # Verify next cycle before any exit doesn't shrink R-dist or reset SL when cur_px=103
+    assert exe.update_and_manage_positions({"TEST4USDT": 103.0}, None, now_dt=t0 + timedelta(minutes=2, seconds=30)) == []
+    pos = next(p for p in exe.get_open_positions() if p["position_id"] == pid)
+    assert abs(float(pos["stop_loss"]) - 100.50) < 1e-6 and abs(float(pos["initial_stop_loss"]) - 95.0) < 1e-6
+
+    # Reversal hits 100.30 <= 100.50 on post-lock bar (12:03:00 >= 12:02:00) -> BREAKEVEN_LOCK
+    b2 = [{"ts": _ms(t0 + timedelta(minutes=3)), "open": 103.0, "high": 103.2, "low": 100.2, "close": 100.6}]
+    closed = exe.update_and_manage_positions({"TEST4USDT": 100.6}, {"TEST4USDT": b2}, now_dt=t0 + timedelta(minutes=4))
+    assert len(closed) == 1 and closed[0]["exit_reason"] == "BREAKEVEN_LOCK" and abs(closed[0]["exit_price"] - 100.50) < 1e-6
+
+    # Verify paper_trades saved INITIAL stop_loss (95.0), NOT 100.50!
+    conn = get_raw_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT stop_loss, exit_price, exit_reason FROM paper_trades WHERE strategy_id=%s ORDER BY trade_id DESC LIMIT 1", (TEST_TAG,))
+            r = cur.fetchone()
+            assert r and abs(float(r[0]) - 95.0) < 1e-6 and abs(float(r[1]) - 100.50) < 1e-6 and r[2] == "BREAKEVEN_LOCK"
+    finally:
+        conn.close()
+
+    # SHORT BREAKEVEN_LOCK: entry 200, sl 210 (R=10), tp 170 (30pt), BE @ 190 -> 199.0
+    pid_s = _open_clean(exe, _make_proposal("TEST4USDT", "SHORT", 200.0, 210.0, 170.0, 1.0), _make_sizing(price=200.0), t0)
+    bs1 = [{"ts": _ms(t0 + timedelta(minutes=1)), "open": 200.0, "high": 201.0, "low": 188.0, "close": 191.0}]
+    assert exe.update_and_manage_positions({"TEST4USDT": 191.0}, {"TEST4USDT": bs1}, now_dt=t0 + timedelta(minutes=2)) == []
+    pos_s = next(p for p in exe.get_open_positions() if p["position_id"] == pid_s)
+    assert pos_s["breakeven_locked"] and abs(float(pos_s["stop_loss"]) - 199.0) < 1e-6
+
+    bs2 = [{"ts": _ms(t0 + timedelta(minutes=3)), "open": 191.0, "high": 199.4, "low": 190.5, "close": 198.5}]
+    closed_s = exe.update_and_manage_positions({"TEST4USDT": 198.5}, {"TEST4USDT": bs2}, now_dt=t0 + timedelta(minutes=4))
+    assert len(closed_s) == 1 and closed_s[0]["exit_reason"] == "BREAKEVEN_LOCK" and abs(closed_s[0]["exit_price"] - 199.0) < 1e-6
+    print("   OK: BE_LOCK -> BREAKEVEN_LOCK & initial_stop_loss persistence verified.")
+
+
+def test_5_be_trigger_r_variants(exe: ExecutionManager):
+    print("[5/10] Testing be_trigger_r=0.0 and be_trigger_r=1.5 fidelity...")
+    t0 = datetime(2026, 12, 10, 13, 0, 0)
+    # be_trigger_r = 0.0 -> NEVER triggers +0.10R BE lock even at +1.5R
+    pid0 = _open_clean(exe, _make_proposal("TEST5USDT", "LONG", 100.0, 96.0, 120.0, be_trigger_r=0.0), _make_sizing(), t0)
+    assert exe.update_and_manage_positions({"TEST5USDT": 106.0}, None, now_dt=t0 + timedelta(minutes=1)) == []  # +1.5R, 30% TP
+    pos0 = next(p for p in exe.get_open_positions() if p["position_id"] == pid0)
+    assert not pos0["breakeven_locked"] and float(pos0["stop_loss"]) == 96.0
+    # Pulling back to 100.1 does NOT exit BE!
+    assert exe.update_and_manage_positions({"TEST5USDT": 100.1}, None, now_dt=t0 + timedelta(minutes=2)) == []
+    exe.close_position_manual(pid0)
+
+    # be_trigger_r = 1.5 -> stays unlocked at +1.2R (104.8), locks at +1.6R (106.4)
+    pid15 = _open_clean(exe, _make_proposal("TEST5USDT", "LONG", 100.0, 96.0, 120.0, be_trigger_r=1.5), _make_sizing(), t0)
+    assert exe.update_and_manage_positions({"TEST5USDT": 104.8}, None, now_dt=t0 + timedelta(minutes=1)) == []
+    pos15 = next(p for p in exe.get_open_positions() if p["position_id"] == pid15)
+    assert not pos15["breakeven_locked"]
+    assert exe.update_and_manage_positions({"TEST5USDT": 106.4}, None, now_dt=t0 + timedelta(minutes=2)) == []
+    pos15 = next(p for p in exe.get_open_positions() if p["position_id"] == pid15)
+    assert pos15["breakeven_locked"] and abs(float(pos15["stop_loss"]) - 100.40) < 1e-6
+    exe.close_position_manual(pid15)
+    print("   OK: Custom be_trigger_r (0.0 & 1.5) verified.")
+
+
+def test_6_stage3_profit_lock_40_long_and_short(exe: ExecutionManager):
+    print("[6/10] Testing Stage-3 (70% -> 40% TP) STAGE3_LOCK -> PROFIT_LOCK_40 & audit logs...")
+    t0 = datetime(2026, 12, 10, 14, 0, 0)
+    # LONG: entry 100, sl 96 (R=4), tp 110 (tp_dist=10) -> BE @ 104 -> 100.40, S3 @ 107 -> 104.00
+    pid = _open_clean(exe, _make_proposal("TEST6USDT", "LONG", 100.0, 96.0, 110.0, 1.0), _make_sizing(), t0)
+    # Step 1: BE lock @ 104.5
+    assert exe.update_and_manage_positions({"TEST6USDT": 104.5}, None, now_dt=t0 + timedelta(minutes=1)) == []
+    pos = next(p for p in exe.get_open_positions() if p["position_id"] == pid)
+    assert pos["breakeven_locked"] and not pos["stage3_locked"] and abs(float(pos["stop_loss"]) - 100.40) < 1e-6
+
+    # Step 2: Stage-3 trigger @ 107.2 (72% TP) -> locks 40% TP = 104.00
+    assert exe.update_and_manage_positions({"TEST6USDT": 107.2}, None, now_dt=t0 + timedelta(minutes=2)) == []
+    pos = next(p for p in exe.get_open_positions() if p["position_id"] == pid)
+    assert pos["breakeven_locked"] and pos["stage3_locked"] and abs(float(pos["stop_loss"]) - 104.00) < 1e-6
+
+    # Step 3: Pullback to 105.0 (still > 104.00) -> remains OPEN
+    assert exe.update_and_manage_positions({"TEST6USDT": 105.0}, None, now_dt=t0 + timedelta(minutes=3)) == []
+    assert any(p["position_id"] == pid for p in exe.get_open_positions())
+
+    # Step 4: Pullback hits 103.8 <= 104.00 on post-S3 bar -> exits PROFIT_LOCK_40 @ 104.00!
+    b_exit = [{"ts": _ms(t0 + timedelta(minutes=4)), "open": 105.0, "high": 105.1, "low": 103.8, "close": 104.1}]
+    closed = exe.update_and_manage_positions({"TEST6USDT": 104.1}, {"TEST6USDT": b_exit}, now_dt=t0 + timedelta(minutes=5))
+    assert len(closed) == 1 and closed[0]["exit_reason"] == "PROFIT_LOCK_40" and abs(closed[0]["exit_price"] - 104.00) < 1e-6
+    assert closed[0]["net_pnl_inr"] > 0
+
+    # SHORT direct jump past BE & Stage-3 in one jump + log verification:
+    # entry 100, sl 104, tp 90 -> 70% TP = 93.0, 40% TP = 96.0
+    pid_s = _open_clean(exe, _make_proposal("TEST6USDT", "SHORT", 100.0, 104.0, 90.0, 1.0), _make_sizing(), t0)
+    assert exe.update_and_manage_positions({"TEST6USDT": 92.5}, None, now_dt=t0 + timedelta(minutes=1)) == []
+    pos_s = next(p for p in exe.get_open_positions() if p["position_id"] == pid_s)
+    assert pos_s["breakeven_locked"] and pos_s["stage3_locked"] and abs(float(pos_s["stop_loss"]) - 96.0) < 1e-6
+
+    # Check BOTH BE_LOCK and STAGE3_LOCK were logged in execution_logs (never swallowed!)
+    conn = get_raw_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT order_status FROM execution_logs WHERE order_id=%s", (pid_s,))
+            statuses = {r[0] for r in cur.fetchall()}
+            assert {"FILLED_PAPER", "BE_LOCK", "STAGE3_LOCK"}.issubset(statuses), f"Missing logs: {statuses}"
+    finally:
+        conn.close()
+
+    closed_s = exe.update_and_manage_positions({"TEST6USDT": 96.2}, None, now_dt=t0 + timedelta(minutes=2))
+    assert len(closed_s) == 1 and closed_s[0]["exit_reason"] == "PROFIT_LOCK_40" and abs(closed_s[0]["exit_price"] - 96.0) < 1e-6
+    print("   OK: Stage-3 Lock -> PROFIT_LOCK_40 & full audit logging verified.")
+
+
+def test_7_full_tp_hit_long_and_short(exe: ExecutionManager):
+    print("[7/10] Testing full TP_HIT progression (Entry -> BE -> Stage-3 -> Pullback -> TP_HIT)...")
+    t0 = datetime(2026, 12, 10, 15, 0, 0)
+    # LONG: entry 100, sl 96, tp 110
+    pid = _open_clean(exe, _make_proposal("TEST7USDT", "LONG", 100.0, 96.0, 110.0, 1.0), _make_sizing(), t0)
+    assert exe.update_and_manage_positions({"TEST7USDT": 104.5}, None, now_dt=t0 + timedelta(minutes=1)) == []
+    assert exe.update_and_manage_positions({"TEST7USDT": 107.5}, None, now_dt=t0 + timedelta(minutes=2)) == []
+    assert exe.update_and_manage_positions({"TEST7USDT": 104.8}, None, now_dt=t0 + timedelta(minutes=3)) == []  # > 104.0
+    b_tp = [{"ts": _ms(t0 + timedelta(minutes=4)), "open": 105.0, "high": 110.5, "low": 104.9, "close": 109.8}]
+    closed = exe.update_and_manage_positions({"TEST7USDT": 109.8}, {"TEST7USDT": b_tp}, now_dt=t0 + timedelta(minutes=5))
+    assert len(closed) == 1 and closed[0]["exit_reason"] == "TP_HIT" and abs(closed[0]["exit_price"] - 110.0) < 1e-6
+
+    # SHORT: entry 100, sl 104, tp 90
+    pid_s = _open_clean(exe, _make_proposal("TEST7USDT", "SHORT", 100.0, 104.0, 90.0, 1.0), _make_sizing(), t0)
+    assert exe.update_and_manage_positions({"TEST7USDT": 95.5}, None, now_dt=t0 + timedelta(minutes=1)) == []
+    assert exe.update_and_manage_positions({"TEST7USDT": 92.5}, None, now_dt=t0 + timedelta(minutes=2)) == []
+    assert exe.update_and_manage_positions({"TEST7USDT": 95.2}, None, now_dt=t0 + timedelta(minutes=3)) == []  # < 96.0
+    bs_tp = [{"ts": _ms(t0 + timedelta(minutes=4)), "open": 95.0, "high": 95.1, "low": 89.6, "close": 90.2}]
+    closed_s = exe.update_and_manage_positions({"TEST7USDT": 90.2}, {"TEST7USDT": bs_tp}, now_dt=t0 + timedelta(minutes=5))
+    assert len(closed_s) == 1 and closed_s[0]["exit_reason"] == "TP_HIT" and abs(closed_s[0]["exit_price"] - 90.0) < 1e-6
+    print("   OK: Full TP_HIT progression verified for LONG & SHORT.")
+
+
+def test_8_intraday_ambiguity_sl_first_and_concurrency(exe: ExecutionManager):
+    print("[8/10] Testing intra-bar ambiguity (SL-first) & 5-thread concurrent double-close guard...")
+    t0 = datetime(2026, 12, 10, 17, 0, 0)
+    # 1. Ambiguous bar hitting BOTH SL (96) and TP (108) -> conservative SL_HIT!
+    pid = _open_clean(exe, _make_proposal("TEST8USDT", "LONG", 100.0, 96.0, 108.0, 1.0), _make_sizing(), t0)
+    b_amb = [{"ts": _ms(t0 + timedelta(minutes=1)), "open": 100.0, "high": 109.0, "low": 95.5, "close": 106.0}]
+    closed = exe.update_and_manage_positions({"TEST8USDT": 106.0}, {"TEST8USDT": b_amb}, now_dt=t0 + timedelta(minutes=2))
+    assert len(closed) == 1 and closed[0]["exit_reason"] == "SL_HIT", f"Expected SL_HIT on ambiguous bar, got {closed}"
+
+    # 2. Manual close check
+    pid_m = _open_clean(exe, _make_proposal("TEST8USDT", "LONG", 100.0, 96.0, 108.0, 1.0), _make_sizing(), t0)
+    exe.update_and_manage_positions({"TEST8USDT": 101.2}, None, now_dt=t0 + timedelta(minutes=1))
+    closed_m = exe.close_position_manual(pid_m)
+    assert closed_m and closed_m["exit_reason"] == "MANUAL_CLOSE" and abs(closed_m["exit_price"] - 101.2) < 1e-6
+
+    # 3. 5 concurrent threads racing on TP_HIT -> MUST close EXACTLY ONCE!
+    pid_r = _open_clean(exe, _make_proposal("TEST8USDT", "LONG", 100.0, 96.0, 108.0, 1.0), _make_sizing(), t0)
+    results = []
+    barrier = threading.Barrier(5)
+
+    def _racer():
+        barrier.wait()
+        res = exe.update_and_manage_positions({"TEST8USDT": 108.5}, None, now_dt=t0 + timedelta(minutes=2))
+        if res:
+            results.extend(res)
+
+    threads = [threading.Thread(target=_racer) for _ in range(5)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+
+    assert len(results) == 1, f"Race condition! Expected 1 closed event, got {len(results)}"
+    assert all(p["position_id"] != pid_r for p in exe.get_open_positions())
+    print("   OK: SL-first intra-bar safety, MANUAL_CLOSE, & concurrency guard passed.")
+
+
+def test_9_supervisor_and_scanner_parity():
+    print("[9/10] Testing Supervisor vetoes, CoinDCX leverage clamping, & Scanner offline parity...")
+    sup = IndependentSupervisor()
+    # Blacklisted / excluded coin vetoes (BNBUSDT portfolio-excluded + NEARUSDT is_eligible=0)
+    ok, msg, _ = sup.validate_trade(_make_proposal("BNBUSDT", "LONG", 500.0, 480.0, 540.0), [], 50000.0, 0.0, 80000.0)
+    assert not ok and "blacklisted" in msg.lower()
+    ok_n, msg_n, _ = sup.validate_trade(_make_proposal("NEARUSDT", "LONG", 5.0, 4.8, 5.4), [], 50000.0, 0.0, 80000.0)
+    assert not ok_n and "blacklisted" in msg_n.lower()
+
+    # SOLUSDT leverage clamp (5x max on CoinDCX) & <= 25,000 margin cap
+    sol_prop = _make_proposal("SOLUSDT", "SHORT", 60.0, 62.7, 52.0)  # 4.5% SL
+    ok, msg, sizing = sup.validate_trade(sol_prop, [], 80000.0, 0.0, 80000.0)
+    assert ok, f"Valid SOLUSDT trade vetoed unexpectedly: {msg}"
+    assert sizing["leverage"] == get_coindcx_safe_leverage("SOLUSDT", 12.0) == 5.0
+    assert sizing["margin_inr"] <= 25000.0
+
+    # Duplicate symbol veto
+    ok_dup, _, _ = sup.validate_trade(sol_prop, [{"coin_symbol": "SOLUSDT", "side": "SHORT", "margin_inr": 20000.0}], 60000.0, 0.0, 80000.0)
+    assert not ok_dup
+
+    # Max concurrent slots veto (when RISK_CONFIG.max_open_positions are occupied -> 5th vetoed)
+    open_full = [
+        {"coin_symbol": sym, "side": ("LONG" if i == 0 else "SHORT"), "margin_inr": 10000.0}
+        for i, sym in enumerate(("ADAUSDT", "AVAXUSDT", "DOGEUSDT", "FETUSDT")[:RISK_CONFIG.max_open_positions])
+    ]
+    ok_slots, msg_slots, _ = sup.validate_trade(sol_prop, open_full, 50000.0, 0.0, 80000.0)
+    assert not ok_slots and ("slots" in msg_slots.lower() or "correlated" in msg_slots.lower()), f"Unexpected: {ok_slots} {msg_slots}"
+
+    # Daily loss limit veto
+    breach_loss = -(80000.0 * RISK_CONFIG.max_daily_loss_pct + 500.0)
+    ok_dl, msg_dl, _ = sup.validate_trade(sol_prop, [], 50000.0, breach_loss, 80000.0)
+    assert not ok_dl and "daily loss" in msg_dl.lower()
+
+    # Scanner offline scan produces initial_stop_loss & be_trigger_r
+    scanner = IntelligentScanner()
+    res = scanner.scan_market(prefer_offline=True, max_coins=15)
+    assert len(res) > 0
+    assert all("initial_stop_loss" in r and "be_trigger_r" in r for r in res)
+
+    # Verify offline cycle never closes an open position with stale historical DB prices
+    exe = ExecutionManager()
+    t_off = datetime(2026, 12, 10, 18, 0, 0)
+    pid_off = _open_clean(exe, _make_proposal("TEST9USDT", "SHORT", 50.0, 52.0, 45.0, 1.0), _make_sizing(price=50.0), t_off)
+    cyc = superbot_app.run_single_cycle(prefer_offline=True)
+    assert cyc["closed_events"] == []
+    assert any(p["position_id"] == pid_off for p in exe.get_open_positions())
+    exe.close_position_manual(pid_off)
+    print(f"   OK: Supervisor vetoes, offline safety, & Scanner parity verified ({len(res)} coins scanned cleanly).")
+
+
+def test_10_flask_apis_clean():
+    print("[10/10] Testing live Flask REST endpoints & simulator replay APIs...")
+    client = app.test_client()
+    for ep in ("/", "/api/overview", "/api/paper/trades", "/api/learning/status", "/api/simulator/examples", "/api/simulator/replay_trade?trade_id=25264"):
+        resp = client.get(ep)
+        assert resp.status_code == 200, f"GET {ep} returned {resp.status_code}"
+    ov = client.get("/api/overview").get_json()
+    assert ov["dry_run"] is True and ov["live_enabled"] is False
+    print("   OK: All Flask dashboard endpoints returned 200 OK cleanly.")
+
+
+def main():
+    exe = ExecutionManager()
+    try:
+        test_1_schema_and_dry_run_guard()
+        test_2_initial_sl_hit_long_and_short(exe)
+        test_3_opening_candle_and_lock_boundary_bug(exe)
+        test_4_be_lock_and_breakeven_exit(exe)
+        test_5_be_trigger_r_variants(exe)
+        test_6_stage3_profit_lock_40_long_and_short(exe)
+        test_7_full_tp_hit_long_and_short(exe)
+        test_8_intraday_ambiguity_sl_first_and_concurrency(exe)
+        test_9_supervisor_and_scanner_parity()
+        test_10_flask_apis_clean()
+        print("\nALL 10 LIFECYCLE TEST SUITES PASSED 100%!")
+    finally:
+        _cleanup_test_rows()
+
+
+if __name__ == "__main__":
+    main()

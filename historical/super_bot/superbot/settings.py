@@ -74,6 +74,8 @@ class RiskConfig:
     adx_max_cap: float = float(os.getenv("ADX_MAX_CAP", "32.5"))
     rsi_short_floor: float = float(os.getenv("RSI_SHORT_FLOOR", "33.0"))
     rsi_long_ceil: float = float(os.getenv("RSI_LONG_CEIL", "64.0"))
+    stage3_tp_trig: float = float(os.getenv("STAGE3_TP_TRIG", "0.70"))
+    stage3_tp_lock: float = float(os.getenv("STAGE3_TP_LOCK", "0.40"))
     min_risk_reward: float = float(os.getenv("MIN_RISK_REWARD", "1.5"))
     max_risk_per_trade_pct: float = float(os.getenv("MAX_RISK_PER_TRADE_PCT", "0.30"))
 
