@@ -41,9 +41,16 @@ def main():
 
     print("5. Verifying Flask Dashboard & API Endpoints...")
     client = app.test_client()
-    for ep in ["/", "/api/overview", "/api/coins", "/api/scanner?offline=1", "/api/strategies/leaderboard", "/api/backtest/runs", "/api/accounting/ledger", "/api/db/status", "/api/learning/status", "/api/learning/tried_strategies", "/api/learning/portfolio_champions"]:
+    for ep in ["/", "/api/overview", "/api/coins", "/api/scanner?offline=1", "/api/strategies/leaderboard", "/api/backtest/runs", "/api/accounting/ledger", "/api/db/status", "/api/learning/status", "/api/learning/tried_strategies", "/api/learning/portfolio_champions", "/api/footprint/backtest_1y?margin=25000", "/api/readiness?offline=1"]:
         resp = client.get(ep)
         assert resp.status_code == 200, f"Endpoint {ep} returned {resp.status_code}"
+    rd_resp = client.get("/api/readiness?offline=1").get_json()
+    assert len(rd_resp.get("coins", [])) >= 1
+    for c in rd_resp["coins"]:
+        pct = int(c["readiness_pct"])
+        assert 1 <= pct <= 100, f"Invalid readiness_pct {pct} for {c.get('symbol')}"
+        assert not (pct == 100 and not c["is_open_now"]), f"100% readiness without open signal for {c.get('symbol')}"
+    assert len(rd_resp.get("bars", [])) >= 10
     pc_resp = client.get("/api/learning/portfolio_champions").get_json()
     assert len(pc_resp.get("champions", [])) >= 1
     tried_resp = client.get("/api/learning/tried_strategies?limit=25").get_json()

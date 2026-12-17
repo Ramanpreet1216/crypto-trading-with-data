@@ -38,6 +38,8 @@
     .pos-tooltip::after { content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border-width: 5px; border-style: solid; border-color: #334155 transparent transparent transparent; }
     .scan-btn-glow { background: linear-gradient(90deg, #0ea5e9, #3b82f6); box-shadow: 0 0 18px rgba(56, 189, 248, 0.45); transition: all 0.2s ease; }
     .scan-btn-glow:hover { filter: brightness(1.1); box-shadow: 0 0 24px rgba(56, 189, 248, 0.65); }
+    select { background-color: #111827; color: #f3f4f6; color-scheme: dark; }
+    select option { background-color: #111827; color: #f3f4f6; }
     .scan-card { background: #0c1222; border: 1px solid rgba(139, 92, 246, 0.45); border-radius: 0.75rem; box-shadow: 0 0 16px rgba(139, 92, 246, 0.08); }
     .scan-card-active { border-color: rgba(168, 85, 247, 0.85); box-shadow: 0 0 22px rgba(168, 85, 247, 0.22); }
     .scan-price-box { background: #070b14; border: 1px solid #1e293b; border-radius: 0.5rem; }
@@ -111,6 +113,8 @@
     <button class="tab-btn" onclick="showTab('tab-accounting', this)">7. Fees, Tax & Wick Forensics</button>
     <button id="btn-tab-system" class="tab-btn" onclick="showTab('tab-system', this)">8. Evolution, DB & Health</button>
     <button id="btn-tab-simulator" class="tab-btn" onclick="showTab('tab-simulator', this); initSimTab()">9. Visual SL/BE/TP Simulator (1-Min)</button>
+    <button id="btn-tab-footprint" class="tab-btn" onclick="showTab('tab-footprint', this); initFootprintTab()">10. Footprint &amp; 1-Yr Daily Lab</button>
+    <button id="btn-tab-readiness" class="tab-btn" onclick="showTab('tab-readiness', this); initReadinessTab()">11. Readiness Meter (0–100%)</button>
   </div>
 
   <!-- TAB 1: Live Market Scanner & Active Signals -->
@@ -241,7 +245,7 @@
           <span class="font-bold text-white text-sm">Select Strategy / Backtest Run</span>
         </div>
         <div class="flex flex-wrap gap-2 text-xs">
-          <select id="sel-strategy-mode" onchange="selectStrategyMode(this.value)" class="bg-indigo-950 border border-indigo-500 rounded px-3 py-1.5 text-white font-mono font-bold">
+          <select id="sel-strategy-mode" onchange="selectStrategyMode(this.value)" style="background:#1e1b4b;color:#ffffff;" class="bg-gray-900 border border-indigo-500 rounded px-3 py-1.5 text-white font-mono font-bold">
             <option value="RUN_5210B9415243">Safe 3e + Stage-3 Lock (Active Live | 70%→40% TP | 71.4% WR, PF 3.33, DD 15.75%, OOS +₹3.39L, 9/9 Green, +₹6.47L)</option>
             <option value="RUN_CECDBCDEF6FE">Safe Champion 3e (Base) — 9/9 Green + DD 22.68% (PF 3.41, 68.09% WR, +₹6.60L Pocket)</option>
             <option value="RUN_539CF57A863D">24/7 Auto-Champion #1 (Full Nov 30) — SOL-SL4.5% (PF 3.10, 65.89% WR, +₹7.55L Pocket)</option>
@@ -269,11 +273,11 @@
             <option value="OTHER">Other Saved Runs...</option>
           </select>
           <select id="sel-run-id" onchange="syncModeFromRun(); resetDrilldown(); loadRunReports()" class="bg-gray-900 border border-indigo-700 rounded px-3 py-1.5 text-indigo-300 font-mono font-bold max-w-md"></select>
-          <select id="sel-tax-mode" onchange="resetDrilldown(); loadRunReports(); loadBacktestTrades()" class="bg-amber-950 border border-amber-500 rounded px-3 py-1.5 text-amber-200 font-mono font-bold">
+          <select id="sel-tax-mode" onchange="resetDrilldown(); loadRunReports(); loadBacktestTrades()" style="background:#451a03;color:#fde68a;border-color:#f59e0b;" class="bg-gray-900 border border-yellow-500 rounded px-3 py-1.5 text-yellow-200 font-mono font-bold">
             <option value="115bbh" selected>Tax: Sec 115BBH (No Loss Offset — Exact Trade Sum)</option>
             <option value="43_5">Tax: Sec 43(5) Business (SL Losses Offset Gains)</option>
           </select>
-          <select id="sel-sim-margin" onchange="onSimMarginChange()" class="bg-emerald-950 border border-emerald-500 rounded px-3 py-1.5 text-emerald-200 font-mono font-bold">
+          <select id="sel-sim-margin" onchange="onSimMarginChange()" style="background:#064e3b;color:#a7f3d0;border-color:#10b981;" class="bg-gray-900 border border-green-500 rounded px-3 py-1.5 text-green-200 font-mono font-bold">
             <option value="" selected>Margin / Trade: Strategy Default</option>
             <option value="2000">Margin: ₹2,000 / trade</option>
             <option value="5000">Margin: ₹5,000 / trade</option>
@@ -837,6 +841,151 @@
           </div>
           <div id="sim-events" class="space-y-1.5 text-2xs font-mono overflow-y-auto max-h-80 pr-1"></div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 10: Isolated Order-Flow Footprint & 1-Year Daily Lab -->
+  <div id="tab-footprint" class="tab-pane hidden space-y-5">
+    <!-- Simple Plain-English Guide -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+      <div class="card p-4 border border-green-700/50">
+        <div class="font-extrabold text-green-400 mb-1">1. Inner-Candle Buy vs Sell (Delta)</div>
+        <p class="text-gray-300 leading-relaxed">Every candle shows real <b>Market Buys (Green)</b> vs <b>Market Sells (Red)</b>. When <b>Delta &gt; +12%</b> in an uptrend, buyers are aggressive (<b>BUY LONG</b>). When <b>Delta &lt; -12%</b> in a downtrend, sellers dominate (<b>SELL SHORT</b>).</p>
+      </div>
+      <div class="card p-4 border border-indigo-700/50">
+        <div class="font-extrabold text-indigo-300 mb-1">2. Absorption &amp; 1-Trade-Daily Rules</div>
+        <p class="text-gray-300 leading-relaxed">Heavy selling (<b>Delta &lt; -10%</b>) that still closes Green = <b>Bull Absorption</b> (big buyers absorbing sellers). Lab rules: <b>Max 1 trade/day</b>, <b>1.5% SL</b>, <b>2.25% TP (1.5R)</b>, and <b>+1.0R → +0.10R BE Lock</b>.</p>
+      </div>
+      <div class="card p-4 border border-yellow-600/50">
+        <div class="font-extrabold text-yellow-300 mb-1">3. Honest 31.2% Tax &amp; Good Coins</div>
+        <p class="text-gray-300 leading-relaxed">Zero fake fixes! Every winning trade pays <b>31.2% tax</b> (no loss offset), and SL losses + fees are subtracted. Only coins with <b>True Net Pocket &gt; 0</b> and <b>PF &ge; 1.25</b> over 1 full year are marked <b>GOOD COIN</b>.</p>
+      </div>
+    </div>
+
+    <!-- Section A: Live Inner-Candle Buy/Sell Footprint Scanner -->
+    <div class="card p-5 border border-indigo-800/60 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-extrabold text-white"><i class="fas fa-bolt text-green-400 mr-1.5"></i> Live Inner-Candle Footprint Scanner (15 Coins • Real Binance Taker Buy/Sell)</h3>
+          <div id="fp-live-meta" class="text-2xs font-mono text-gray-400">Loading live 1h &amp; 15m order-flow pressure...</div>
+        </div>
+        <button onclick="loadFootprintLive()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-bold cursor-pointer"><i class="fas fa-sync mr-1"></i>Refresh Live Delta</button>
+      </div>
+      <div class="overflow-x-auto rounded border border-gray-800">
+        <table class="w-full text-left text-xs font-mono">
+          <thead class="bg-gray-800 text-gray-400 uppercase text-2xs">
+            <tr>
+              <th class="p-2">Coin</th><th class="p-2">Live Price</th><th class="p-2">Trend</th>
+              <th class="p-2">1h Buy% vs Sell% (Inner Candle)</th><th class="p-2">Delta (1h / 15m)</th>
+              <th class="p-2">Footprint Flow</th><th class="p-2">Signal</th>
+              <th class="p-2">Entry</th><th class="p-2">SL (1.5%)</th><th class="p-2">+1R BE → Lock</th><th class="p-2">TP (2.25%)</th>
+            </tr>
+          </thead>
+          <tbody id="tbl-fp-live" class="divide-y divide-gray-800"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Section B: Real 1-Year (365 Days) 1-Trade-Daily Leaderboard -->
+    <div class="card p-5 border border-gray-800 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-extrabold text-white"><i class="fas fa-trophy text-yellow-400 mr-1.5"></i> Real 1-Year (365 Days) All-Coin Backtest Leaderboard (Click Any Coin to Inspect)</h3>
+          <div id="fp-1y-rules" class="text-2xs font-mono text-gray-400">-</div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <select id="fp-margin-sel" onchange="loadFootprint1y(false)" style="background:#064e3b;color:#a7f3d0;border-color:#10b981;" class="border rounded px-3 py-1.5 font-bold">
+            <option value="2000">Margin: ₹2,000 × 5x</option>
+            <option value="5000">Margin: ₹5,000 × 5x</option>
+            <option value="10000">Margin: ₹10,000 × 5x</option>
+            <option value="25000" selected>Margin: ₹25,000 × 5x</option>
+          </select>
+          <button onclick="loadFootprint1y(true)" class="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-indigo-300 border border-indigo-700 rounded font-bold cursor-pointer"><i class="fas fa-cloud-download-alt mr-1"></i>Refresh 1Y Cache</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto rounded border border-gray-800">
+        <table class="w-full text-left text-xs font-mono">
+          <thead class="bg-gray-800 text-gray-400 uppercase text-2xs">
+            <tr>
+              <th class="p-2">Coin</th><th class="p-2">Verdict</th><th class="p-2">Days Traded</th>
+              <th class="p-2">TP / BE / SL</th><th class="p-2">Win% (TP+BE)</th><th class="p-2">Pure TP/(TP+SL)</th>
+              <th class="p-2">PF</th><th class="p-2">Gross Profit (+)</th><th class="p-2">SL Loss (-)</th>
+              <th class="p-2">Costs</th><th class="p-2">31.2% Tax</th><th class="p-2">True Net Pocket</th><th class="p-2">Simple Explanation</th>
+            </tr>
+          </thead>
+          <tbody id="tbl-fp-1y" class="divide-y divide-gray-800"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Section C: Selected Coin Visual Trade Chart + Trade-by-Trade History -->
+    <div id="fp-coin-detail" class="card p-5 border border-indigo-700/60 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 id="fp-detail-title" class="text-sm font-extrabold text-white">Select a coin above to view exact Entry, SL, BE, TP &amp; Visual Chart</h3>
+          <div id="fp-detail-sub" class="text-2xs font-mono text-gray-400">-</div>
+        </div>
+        <div class="flex flex-wrap gap-3 text-2xs font-mono text-gray-300">
+          <span><span class="inline-block w-3 h-0.5 bg-white align-middle mr-1"></span>Entry</span>
+          <span><span class="inline-block w-3 h-0.5 bg-red-500 align-middle mr-1"></span>Initial SL</span>
+          <span><span class="inline-block w-3 h-0.5 bg-cyan-400 align-middle mr-1"></span>+1.0R BE Trigger</span>
+          <span><span class="inline-block w-3 h-0.5 bg-yellow-400 align-middle mr-1"></span>+0.10R BE Lock</span>
+          <span><span class="inline-block w-3 h-0.5 bg-emerald-400 align-middle mr-1"></span>Target (TP)</span>
+        </div>
+      </div>
+      <div class="bg-gray-950 rounded-lg border border-gray-800 p-3">
+        <div id="fp-chart-caption" class="text-2xs font-mono text-indigo-300 mb-2">Click any trade row below to inspect its exact Entry → SL / BE / TP candles:</div>
+        <svg id="fp-trade-svg" viewBox="0 0 860 280" class="w-full h-64 bg-gray-950 rounded"></svg>
+      </div>
+      <div class="overflow-x-auto max-h-80 overflow-y-auto rounded border border-gray-800">
+        <table class="w-full text-left text-xs font-mono">
+          <thead class="bg-gray-800 text-gray-400 uppercase text-2xs sticky top-0">
+            <tr>
+              <th class="p-2">#</th><th class="p-2">Entry → Exit (Dur)</th><th class="p-2">Side</th>
+              <th class="p-2">Buy% / Delta%</th><th class="p-2">Entry → Exit Px</th>
+              <th class="p-2">SL / BE Lock / TP</th><th class="p-2">Exit</th>
+              <th class="p-2">Gross</th><th class="p-2">Costs</th><th class="p-2">31.2% Tax</th><th class="p-2">Net Pocket</th><th class="p-2">Chart</th>
+            </tr>
+          </thead>
+          <tbody id="tbl-fp-trades" class="divide-y divide-gray-800"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 11: Exact 0-100% Trade Readiness Meter (99% = Not Open Yet, 100% = Open Trade) -->
+  <div id="tab-readiness" class="tab-pane hidden space-y-5">
+    <div class="card p-5 border border-indigo-700/60 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-extrabold text-white"><i class="fas fa-tachometer-alt text-cyan-400 mr-1.5"></i> Exact Trade Readiness Meter (0% → 100% Across All 7 Bot Gates)</h3>
+          <div id="rd-meta" class="text-2xs font-mono text-gray-400">0–69% Waiting • 70–84% Warming Up • 85–99% Almost Ready (Bot Does NOT Open at 99%) • 100% = All 7 Gates Passed → Open Trade!</div>
+        </div>
+        <button onclick="loadReadiness(true)" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-bold cursor-pointer"><i class="fas fa-sync mr-1"></i>Scan Live Readiness</button>
+      </div>
+
+      <!-- Readiness Progress Cards -->
+      <div id="rd-cards" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </div>
+
+    <!-- Live 4h Candle Bars Chart for Selected Coin -->
+    <div class="card p-5 border border-gray-800 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 id="rd-chart-title" class="text-sm font-extrabold text-white">Live 4h Bars &amp; Exact Entry / SL / BE / 40% Lock / TP</h3>
+          <div id="rd-chart-sub" class="text-2xs font-mono text-gray-400">Click any coin card above to inspect its exact 4h bars and levels</div>
+        </div>
+        <div class="flex flex-wrap gap-3 text-2xs font-mono text-gray-300">
+          <span><span class="inline-block w-3 h-0.5 bg-white align-middle mr-1"></span>Entry</span>
+          <span><span class="inline-block w-3 h-0.5 bg-red-500 align-middle mr-1"></span>Init SL</span>
+          <span><span class="inline-block w-3 h-0.5 bg-yellow-400 align-middle mr-1"></span>+0.1R BE</span>
+          <span><span class="inline-block w-3 h-0.5 bg-amber-500 align-middle mr-1"></span>40% Lock</span>
+          <span><span class="inline-block w-3 h-0.5 bg-emerald-400 align-middle mr-1"></span>Full TP</span>
+        </div>
+      </div>
+      <div class="bg-gray-950 rounded-lg border border-gray-800 p-3">
+        <svg id="rd-bars-svg" viewBox="0 0 860 280" class="w-full h-64 bg-gray-950 rounded"></svg>
       </div>
     </div>
   </div>
@@ -2864,6 +3013,284 @@
         }
       });
 
+      svg.innerHTML = parts.join("");
+    }
+
+    // --- TAB 10: ISOLATED ORDER-FLOW FOOTPRINT & 1-YR DAILY LAB ---
+    let fpData1y = null;
+    let fpSelectedCoin = "BTCUSDT";
+    let fpInitialized = false;
+
+    async function initFootprintTab() {
+      if (!fpInitialized) {
+        fpInitialized = true;
+        await Promise.all([loadFootprintLive(), loadFootprint1y(false)]);
+      }
+    }
+
+    async function loadFootprintLive() {
+      document.getElementById("fp-live-meta").innerText = "Fetching live Binance 1h & 15m inner-candle Taker Buy/Sell data...";
+      const res = await (await fetch("/api/footprint/live")).json();
+      document.getElementById("fp-live-meta").innerText = `Live UTC: ${res.scanned_utc || "-"} • 15 Coins • Green = Market Buys, Red = Market Sells`;
+      document.getElementById("tbl-fp-live").innerHTML = (res.coins || []).map(c => {
+        const sigCls = c.signal === "BUY LONG" ? "bg-green-900 text-green-300 border-green-600" : (c.signal === "SELL SHORT" ? "bg-red-900 text-red-300 border-red-600" : "bg-gray-800 text-gray-300 border-gray-700");
+        const trCls = c.trend === "BULLISH" ? "text-green-400" : (c.trend === "BEARISH" ? "text-red-400" : "text-yellow-400");
+        const flCls = c.flow_tag.includes("BULL") || c.flow_tag.includes("BUY") ? "text-green-300" : (c.flow_tag.includes("BEAR") || c.flow_tag.includes("SELL") ? "text-red-300" : "text-gray-400");
+        return `
+          <tr class="hover:bg-gray-850">
+            <td class="p-2 font-bold text-white">${escHtml(c.symbol)}</td>
+            <td class="p-2 text-indigo-300 font-bold">$${fmtPx(c.live_price)}</td>
+            <td class="p-2 font-bold ${trCls}">${c.trend}</td>
+            <td class="p-2">
+              <div class="w-36 bg-red-900/70 rounded overflow-hidden h-3 flex border border-gray-700">
+                <div style="width:${c.buy_pct_1h}%" class="bg-green-500 h-full"></div>
+              </div>
+              <div class="text-3xs text-gray-300 mt-0.5">${c.buy_pct_1h}% Buy / ${c.sell_pct_1h}% Sell</div>
+            </td>
+            <td class="p-2"><span class="${c.delta_1h>=0?'text-green-400':'text-red-400'} font-bold">${c.delta_1h>=0?'+':''}${c.delta_1h}%</span> <span class="text-gray-400 text-3xs">/ 15m: ${c.delta_15m>=0?'+':''}${c.delta_15m}%</span></td>
+            <td class="p-2 font-bold ${flCls}">${escHtml(c.flow_tag)}</td>
+            <td class="p-2"><span class="px-2 py-0.5 rounded border text-3xs font-bold ${sigCls}">${c.signal}</span></td>
+            <td class="p-2 text-white">$${fmtPx(c.entry)}</td>
+            <td class="p-2 text-red-400">$${fmtPx(c.sl)}</td>
+            <td class="p-2 text-yellow-300">$${fmtPx(c.be_trigger)} → $${fmtPx(c.be_lock)}</td>
+            <td class="p-2 text-green-400 font-bold">$${fmtPx(c.tp)}</td>
+          </tr>`;
+      }).join("");
+    }
+
+    async function loadFootprint1y(refresh = false) {
+      const m = (document.getElementById("fp-margin-sel") || {}).value || "25000";
+      document.getElementById("fp-1y-rules").innerText = refresh ? "Downloading fresh 1-year (8,760h × 15 coins) Binance cache..." : "Loading 1-year real Binance backtest...";
+      const res = await (await fetch(`/api/footprint/backtest_1y?margin=${encodeURIComponent(m)}&leverage=5${refresh ? "&refresh=1" : ""}`)).json();
+      fpData1y = res;
+      document.getElementById("fp-1y-rules").innerText = `${res.rules_summary} • Cache Updated: ${res.updated_utc || "-"}`;
+      const lb = res.leaderboard || [];
+      document.getElementById("tbl-fp-1y").innerHTML = lb.map(c => {
+        const vCls = c.verdict === "GOOD COIN" ? "bg-green-900 text-green-300 border-green-600" : (c.verdict === "MARGINAL" ? "bg-yellow-900 text-yellow-300 border-yellow-600" : "bg-red-900 text-red-300 border-red-700");
+        return `
+          <tr onclick="selectFpCoin('${escHtml(c.symbol)}')" class="hover:bg-gray-850 cursor-pointer ${fpSelectedCoin===c.symbol?'bg-indigo-950/40':''}">
+            <td class="p-2 font-bold text-white">${escHtml(c.symbol)}</td>
+            <td class="p-2"><span class="px-2 py-0.5 rounded border text-3xs font-bold ${vCls}">${c.verdict}</span></td>
+            <td class="p-2">${c.days_traded}/365</td>
+            <td class="p-2 text-2xs"><span class="text-green-400">${c.tp_hits}TP</span> / <span class="text-yellow-300">${c.be_hits}BE</span> / <span class="text-red-400">${c.sl_hits}SL</span></td>
+            <td class="p-2 font-bold text-indigo-300">${c.win_rate_pct}%</td>
+            <td class="p-2">${c.tp_sl_wr_pct}%</td>
+            <td class="p-2 font-bold ${c.profit_factor>=1.25?'text-green-400':'text-red-400'}">${c.profit_factor}</td>
+            <td class="p-2 text-green-400">+₹${fmt(c.gross_wins_inr)}</td>
+            <td class="p-2 text-red-400">₹${fmt(c.sl_losses_inr)}</td>
+            <td class="p-2 text-gray-300">₹${fmt(c.total_costs_inr)}</td>
+            <td class="p-2 text-red-300">₹${fmt(c.tax_312_inr)}</td>
+            <td class="p-2 font-extrabold ${c.net_pocket_inr>=0?'text-green-400':'text-red-400'}">${c.net_pocket_inr>=0?'+':''}₹${fmt(c.net_pocket_inr)}</td>
+            <td class="p-2 text-2xs text-gray-300">${escHtml(c.reason_simple)}</td>
+          </tr>`;
+      }).join("");
+      if (lb.length) {
+        if (!lb.some(x => x.symbol === fpSelectedCoin)) fpSelectedCoin = lb[0].symbol;
+        selectFpCoin(fpSelectedCoin);
+      }
+    }
+
+    function selectFpCoin(sym) {
+      fpSelectedCoin = sym;
+      if (!fpData1y) return;
+      const info = (fpData1y.leaderboard || []).find(x => x.symbol === sym) || {};
+      const trs = (fpData1y.trades_by_coin || {})[sym] || [];
+      document.getElementById("fp-detail-title").innerText = `${sym} — 1-Year Trade Log (${trs.length} Trades | ${info.verdict || ""})`;
+      document.getElementById("fp-detail-sub").innerText = `TP=${info.tp_hits||0} • BE=${info.be_hits||0} • SL=${info.sl_hits||0} • Gross Wins +₹${fmt(info.gross_wins_inr)} • SL Losses ₹${fmt(info.sl_losses_inr)} • Costs ₹${fmt(info.total_costs_inr)} • 31.2% Tax ₹${fmt(info.tax_312_inr)} • True Pocket ${info.net_pocket_inr>=0?'+':''}₹${fmt(info.net_pocket_inr)}`;
+      document.getElementById("tbl-fp-trades").innerHTML = trs.map((t, idx) => {
+        const erCls = t.exit_reason === "TP_HIT" ? "text-green-400" : (t.exit_reason === "BREAKEVEN_LOCK" ? "text-yellow-300" : "text-red-400");
+        return `
+          <tr onclick="drawFpTradeChart(${idx})" class="hover:bg-gray-850 cursor-pointer">
+            <td class="p-2 text-gray-400">#${t.trade_no}</td>
+            <td class="p-2 whitespace-nowrap text-gray-300">${t.entry_dt} → ${t.exit_dt} <span class="text-indigo-300">(${t.duration_hrs}h)</span></td>
+            <td class="p-2 font-bold ${t.side==='LONG'?'text-green-400':'text-red-400'}">${t.side}</td>
+            <td class="p-2">${t.buy_pct}% Buy (<span class="${t.delta_pct>=0?'text-green-400':'text-red-400'}">${t.delta_pct>=0?'+':''}${t.delta_pct}%</span>)</td>
+            <td class="p-2">$${fmtPx(t.entry_price)} → <strong class="text-white">$${fmtPx(t.exit_price)}</strong></td>
+            <td class="p-2 text-2xs text-gray-400">$${fmtPx(t.initial_sl)} / <span class="text-yellow-300">$${fmtPx(t.be_lock)}</span> / <span class="text-green-400">$${fmtPx(t.take_profit)}</span></td>
+            <td class="p-2 font-bold ${erCls}">${t.exit_reason}</td>
+            <td class="p-2 ${t.gross_pnl_inr>=0?'text-green-400':'text-red-400'}">${t.gross_pnl_inr>=0?'+':''}₹${fmt(t.gross_pnl_inr)}</td>
+            <td class="p-2 text-gray-300">₹${fmt(t.costs_inr)}</td>
+            <td class="p-2 text-red-300">₹${fmt(t.tax_312_inr)}</td>
+            <td class="p-2 font-bold ${t.net_pocket_inr>=0?'text-green-400':'text-red-400'}">${t.net_pocket_inr>=0?'+':''}₹${fmt(t.net_pocket_inr)}</td>
+            <td class="p-2"><span class="px-2 py-0.5 bg-indigo-700 text-white rounded text-3xs font-bold">View Chart</span></td>
+          </tr>`;
+      }).join("") || `<tr><td colspan="12" class="p-4 text-center text-gray-500">No trades for ${sym}</td></tr>`;
+      if (trs.length) drawFpTradeChart(0);
+    }
+
+    async function drawFpTradeChart(idx) {
+      const trs = ((fpData1y && fpData1y.trades_by_coin) || {})[fpSelectedCoin] || [];
+      const t = trs[idx];
+      if (!t) return;
+      document.getElementById("fp-chart-caption").innerText = `${t.symbol} ${t.side} #${t.trade_no} (${t.entry_dt} → ${t.exit_dt}) | Entry $${fmtPx(t.entry_price)} | SL $${fmtPx(t.initial_sl)} | BE Lock $${fmtPx(t.be_lock)} | TP $${fmtPx(t.take_profit)} | Exit ${t.exit_reason} ($${fmtPx(t.exit_price)}) | Net ${t.net_pocket_inr>=0?'+':''}₹${fmt(t.net_pocket_inr)}`;
+      const res = await (await fetch(`/api/footprint/trade_chart?coin=${encodeURIComponent(t.symbol)}&entry_ts=${t.entry_ts}&exit_ts=${t.exit_ts}`)).json();
+      const bars = res.bars || [];
+      const svg = document.getElementById("fp-trade-svg");
+      if (!bars.length) { svg.innerHTML = ""; return; }
+
+      const W = 860, H = 280, padL = 62, padR = 72, padT = 18, padB = 24;
+      const prices = bars.flatMap(b => [b.high, b.low]).concat([t.entry_price, t.initial_sl, t.be_trigger, t.be_lock, t.take_profit]);
+      const pMin = Math.min(...prices) * 0.9985, pMax = Math.max(...prices) * 1.0015;
+      const py = (p) => padT + ((pMax - p) / Math.max(1e-9, pMax - pMin)) * (H - padT - padB);
+      const stepX = (W - padL - padR) / Math.max(1, bars.length);
+      const cw = Math.max(4, Math.min(14, stepX * 0.65));
+      const parts = [];
+
+      const lvl = (px, col, lbl, dash) => {
+        const y = py(px).toFixed(1);
+        parts.push(`<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="${col}" stroke-width="1.3" ${dash ? `stroke-dasharray="${dash}"` : ""}/>`);
+        parts.push(`<text x="${W-padR+4}" y="${Number(y)+3}" fill="${col}" font-size="9" font-family="monospace" font-weight="bold">${lbl} $${fmtPx(px)}</text>`);
+      };
+      lvl(t.entry_price, "#ffffff", "ENTRY", "");
+      lvl(t.initial_sl, "#ef4444", "INIT SL", "4,3");
+      lvl(t.be_trigger, "#22d3ee", "+1R TRIG", "3,3");
+      lvl(t.be_lock, "#facc15", "+0.1R LOCK", "5,2");
+      lvl(t.take_profit, "#10b981", "TP", "");
+
+      bars.forEach((b, i) => {
+        const cx = padL + i * stepX + stepX / 2;
+        const up = b.close >= b.open;
+        const col = up ? "#10b981" : "#ef4444";
+        const yH = py(b.high), yL = py(b.low), yO = py(b.open), yC = py(b.close);
+        parts.push(`<line x1="${cx}" y1="${yH}" x2="${cx}" y2="${yL}" stroke="${col}" stroke-width="1.4"/>`);
+        parts.push(`<rect x="${cx-cw/2}" y="${Math.min(yO,yC)}" width="${cw}" height="${Math.max(2,Math.abs(yC-yO))}" fill="${col}" rx="1"/>`);
+        if (b.ts === t.entry_ts) {
+          parts.push(`<circle cx="${cx}" cy="${py(t.entry_price)}" r="5" fill="#ffffff" stroke="#6366f1" stroke-width="2"/>`);
+        }
+        if (b.ts === t.exit_ts) {
+          const ec = t.exit_reason === "TP_HIT" ? "#10b981" : (t.exit_reason === "BREAKEVEN_LOCK" ? "#facc15" : "#ef4444");
+          parts.push(`<circle cx="${cx}" cy="${py(t.exit_price)}" r="6" fill="${ec}" stroke="#ffffff" stroke-width="2"/>`);
+        }
+      });
+      svg.innerHTML = parts.join("");
+    }
+
+    // --- TAB 11: EXACT 0-100% TRADE READINESS METER ---
+    let rdSelectedCoin = "";
+    let rdData = null;
+    let rdPriceTimer = null;
+    let rdGateTimer = null;
+
+    async function initReadinessTab() {
+      await loadReadiness(false);
+      if (!rdPriceTimer) {
+        rdPriceTimer = setInterval(async () => {
+          const pane = document.getElementById("tab-readiness");
+          if (!pane || pane.classList.contains("hidden")) return;
+          try {
+            const pRes = await (await fetch("/api/readiness/prices")).json();
+            const pxMap = pRes.prices || {};
+            Object.entries(pxMap).forEach(([sym, px]) => {
+              const el = document.getElementById(`rd-px-${sym}`);
+              if (el && px > 0) el.innerText = `Now: $${fmtPx(px)}`;
+            });
+          } catch (e) {}
+        }, 2000);
+      }
+      if (!rdGateTimer) {
+        rdGateTimer = setInterval(async () => {
+          const pane = document.getElementById("tab-readiness");
+          if (!pane || pane.classList.contains("hidden")) return;
+          try { await loadReadiness(false); } catch (e) {}
+        }, 15000);
+      }
+    }
+
+    async function loadReadiness(refresh = false, coinOverride = "") {
+      const targetCoin = coinOverride || rdSelectedCoin;
+      const qs = new URLSearchParams({ refresh: refresh ? "1" : "0", coin: targetCoin });
+      const res = await (await fetch(`/api/readiness?${qs}`)).json();
+      rdData = res;
+      const coins = res.coins || [];
+      if (!rdSelectedCoin && coins.length) rdSelectedCoin = coins[0].symbol;
+
+      document.getElementById("rd-meta").innerText = `Scanned: ${res.scanned_at || "-"} UTC • Open Slots: ${res.open_slots}/${res.max_slots} • BTC Regime: ${(res.btc_regime||{}).regime || "NEUTRAL"} (RSI ${(res.btc_regime||{}).rsi || "-"}) • 99% = Still Blocked, 100% = Open!`;
+      document.getElementById("rd-cards").innerHTML = coins.map(c => {
+        const pct = Number(c.readiness_pct || 0);
+        const barCol = pct === 100 ? "bg-green-500" : (pct >= 85 ? "bg-yellow-400" : (pct >= 70 ? "bg-indigo-500" : "bg-gray-500"));
+        const badgeCls = pct === 100 ? "bg-green-900 text-green-300 border-green-500" : (pct >= 85 ? "bg-yellow-900 text-yellow-300 border-yellow-600" : (pct >= 70 ? "bg-indigo-900 text-indigo-300 border-indigo-600" : "bg-gray-800 text-gray-300 border-gray-700"));
+        const g = c.gates || {};
+        const selCls = rdSelectedCoin === c.symbol ? "border-cyan-400 bg-gray-900" : "border-gray-800";
+        return `
+          <div onclick="selectRdCoin('${escHtml(c.symbol)}')" class="p-4 rounded-lg border ${selCls} cursor-pointer hover:border-indigo-500 transition space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-extrabold text-white">${escHtml(c.symbol)}</span>
+                <span class="px-2 py-0.5 rounded text-3xs font-mono font-bold ${c.side==='LONG'?'bg-green-900 text-green-300':'bg-red-900 text-red-300'}">${c.side}</span>
+                <span id="rd-px-${escHtml(c.symbol)}" class="px-2 py-0.5 rounded bg-gray-800 border border-gray-700 text-cyan-300 text-xs font-mono font-bold">Now: $${fmtPx(c.live_price)}</span>
+                ${c.already_open ? '<span class="px-2 py-0.5 rounded bg-blue-900 text-blue-200 text-3xs font-bold">OPEN IN BOT</span>' : ''}
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded border text-3xs font-mono font-bold ${badgeCls}">${c.status}</span>
+                <span class="text-lg font-extrabold font-mono ${pct===100?'text-green-400':(pct>=85?'text-yellow-300':'text-indigo-300')}">${pct}%</span>
+              </div>
+            </div>
+            <div class="w-full h-3 bg-gray-800 rounded-full overflow-hidden border border-gray-700">
+              <div style="width:${pct}%" class="${barCol} h-full transition-all"></div>
+            </div>
+            <div class="grid grid-cols-7 gap-1 text-center text-3xs font-mono">
+              <div class="p-1 rounded ${g.slot===10?'bg-green-900/50 text-green-300':'bg-gray-800 text-red-300'}">Slot<br>${g.slot}/10</div>
+              <div class="p-1 rounded ${g.ema===20?'bg-green-900/50 text-green-300':'bg-gray-800 text-gray-300'}">EMA<br>${g.ema}/20</div>
+              <div class="p-1 rounded ${g.adx===15?'bg-green-900/50 text-green-300':'bg-gray-800 text-gray-300'}">ADX<br>${g.adx}/15</div>
+              <div class="p-1 rounded ${g.vol===15?'bg-green-900/50 text-green-300':'bg-gray-800 text-gray-300'}">Vol<br>${g.vol}/15</div>
+              <div class="p-1 rounded ${g.rsi===15?'bg-green-900/50 text-green-300':'bg-gray-800 text-gray-300'}">RSI<br>${g.rsi}/15</div>
+              <div class="p-1 rounded ${g.btc4h===15?'bg-green-900/50 text-green-300':'bg-gray-800 text-gray-300'}">BTC4h<br>${g.btc4h}/15</div>
+              <div class="p-1 rounded ${g.btc1h===10?'bg-green-900/50 text-green-300':'bg-gray-800 text-gray-300'}">BTC1h<br>${g.btc1h}/10</div>
+            </div>
+            <div class="flex flex-wrap justify-between text-2xs font-mono text-gray-300 bg-gray-950/80 p-2 rounded border border-gray-800">
+              <span>Entry: <b class="text-white">$${fmtPx(c.entry)}</b></span>
+              <span>SL: <b class="text-red-400">$${fmtPx(c.initial_sl)}</b></span>
+              <span>BE: <b class="text-yellow-300">$${fmtPx(c.be_lock)}</b></span>
+              <span>L40: <b class="text-yellow-400">$${fmtPx(c.lock40_price)}</b></span>
+              <span>TP: <b class="text-green-400">$${fmtPx(c.take_profit)}</b></span>
+            </div>
+            <div class="text-2xs font-mono ${c.missing.length ? 'text-yellow-300' : 'text-green-400'}">
+              ${c.missing.length ? 'Waiting for: ' + escHtml(c.missing.join(' • ')) : 'ALL 7 GATES 100% READY — BOT OPENS TRADE!'}
+            </div>
+          </div>`;
+      }).join("");
+      drawReadinessBars(res);
+    }
+
+    async function selectRdCoin(sym) {
+      rdSelectedCoin = sym;
+      await loadReadiness(false, sym);
+    }
+
+    function drawReadinessBars(res) {
+      const coin = (res.coins || []).find(x => x.symbol === res.chart_coin) || (res.coins || [])[0];
+      const bars = res.bars || [];
+      const svg = document.getElementById("rd-bars-svg");
+      if (!coin || !bars.length) { svg.innerHTML = ""; return; }
+      document.getElementById("rd-chart-title").innerText = `${coin.symbol} ${coin.side} — ${coin.readiness_pct}% Ready (Last ${bars.length} × 4h Bars)`;
+      document.getElementById("rd-chart-sub").innerText = `Entry $${fmtPx(coin.entry)} | Init SL $${fmtPx(coin.initial_sl)} | BE Lock $${fmtPx(coin.be_lock)} | 40% Lock $${fmtPx(coin.lock40_price)} | TP $${fmtPx(coin.take_profit)}`;
+
+      const W = 860, H = 280, padL = 62, padR = 82, padT = 18, padB = 24;
+      const prices = bars.flatMap(b => [b.high, b.low]).concat([coin.entry, coin.initial_sl, coin.be_lock, coin.lock40_price, coin.take_profit]);
+      const pMin = Math.min(...prices) * 0.996, pMax = Math.max(...prices) * 1.004;
+      const py = (p) => padT + ((pMax - p) / Math.max(1e-9, pMax - pMin)) * (H - padT - padB);
+      const stepX = (W - padL - padR) / Math.max(1, bars.length);
+      const cw = Math.max(4, Math.min(14, stepX * 0.65));
+      const parts = [];
+      const lvl = (px, col, lbl, dash) => {
+        const y = py(px).toFixed(1);
+        parts.push(`<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="${col}" stroke-width="1.3" ${dash?`stroke-dasharray="${dash}"`:""}/>`);
+        parts.push(`<text x="${W-padR+4}" y="${Number(y)+3}" fill="${col}" font-size="9" font-family="monospace" font-weight="bold">${lbl} $${fmtPx(px)}</text>`);
+      };
+      lvl(coin.entry, "#ffffff", "ENTRY", "");
+      lvl(coin.initial_sl, "#ef4444", "INIT SL", "4,3");
+      lvl(coin.be_lock, "#facc15", "+0.1R BE", "5,2");
+      lvl(coin.lock40_price, "#f59e0b", "40% LOCK", "4,2");
+      lvl(coin.take_profit, "#10b981", "TP", "");
+
+      bars.forEach((b, i) => {
+        const cx = padL + i * stepX + stepX / 2;
+        const up = b.close >= b.open;
+        const col = up ? "#10b981" : "#ef4444";
+        const yH = py(b.high), yL = py(b.low), yO = py(b.open), yC = py(b.close);
+        parts.push(`<line x1="${cx}" y1="${yH}" x2="${cx}" y2="${yL}" stroke="${col}" stroke-width="1.4"/>`);
+        parts.push(`<rect x="${cx-cw/2}" y="${Math.min(yO,yC)}" width="${cw}" height="${Math.max(2,Math.abs(yC-yO))}" fill="${col}" rx="1"/>`);
+      });
       svg.innerHTML = parts.join("");
     }
   </script>

@@ -1327,6 +1327,191 @@ def api_simulator_live_1m():
     return jsonify({"coin": coin, "interval": "1m", "bars": bars[-limit:]})
 
 
+@app.route("/api/footprint/live")
+def api_footprint_live():
+    """Live 15-coin Binance inner-candle Buy/Sell Delta & Absorption scanner (completely isolated)."""
+    from superbot.footprint_lab import scan_live_footprint
+    return jsonify(scan_live_footprint())
+
+
+@app.route("/api/footprint/backtest_1y")
+def api_footprint_backtest_1y():
+    """Real 1-year (365d) 1-trade-daily Footprint Delta backtest with exact 31.2% per-win tax."""
+    from superbot.footprint_lab import run_1y_footprint_backtest
+    margin = max(500.0, min(500_000.0, float(request.args.get("margin", "25000") or 25000)))
+    lev = max(1.0, min(20.0, float(request.args.get("leverage", "5") or 5)))
+    refresh = request.args.get("refresh", "0") == "1"
+    return jsonify(run_1y_footprint_backtest(margin_inr=margin, leverage=lev, force_refresh=refresh))
+
+
+@app.route("/api/footprint/trade_chart")
+def api_footprint_trade_chart():
+    """Return 1h candles around a Footprint Lab trade for visual Entry/SL/BE/TP SVG replay."""
+    from superbot.footprint_lab import get_trade_chart_bars
+    coin = request.args.get("coin", "BTCUSDT").strip().upper()
+    entry_ts = int(request.args.get("entry_ts", "0"))
+    exit_ts = int(request.args.get("exit_ts", "0"))
+    return jsonify({"coin": coin, "bars": get_trade_chart_bars(coin, entry_ts, exit_ts)})
+
+
+@app.route("/api/readiness")
+def api_readiness():
+    """Real-time 0-100% Trade Readiness Meter across all bot gates (caps at 99% until actual OPEN trigger)."""
+    offline = request.args.get("offline", "0") == "1"
+    refresh = request.args.get("refresh", "0") == "1"
+    want_coin = request.args.get("coin", "").strip().upper()
+    signals = superbot_app.scanner.scan_market(prefer_offline=offline) if (refresh or not superbot_app.scanner.last_scan_results) else superbot_app.scanner.last_scan_results
+    open_pos = superbot_app.execution.get_open_positions()
+    open_coins = {p["coin_symbol"] for p in open_pos}
+    slots_free = len(open_pos) < RISK_CONFIG.max_open_positions
+    btc_reg = superbot_app.scanner.last_btc_regime or {}
+    btc_reg_lbl = str(btc_reg.get("regime", "NEUTRAL")).upper()
+
+    items = []
+    for s in (signals or []):
+        sym = s["coin_symbol"]
+        sig_raw = s.get("signal")
+        has_bot_sig = sig_raw in ("LONG", "SHORT")
+        bias = s.get("bias_side") or (sig_raw if has_bot_sig else "SHORT")
+        is_long = (bias == "LONG")
+        p = s.get("params") or {}
+        adx = float(s.get("adx") or 0.0)
+        rsi = float(s.get("rsi") or 50.0)
+        vol_r = float(s.get("vol_ratio") or 1.0)
+        px = float(s.get("price") or 0.0)
+        sl = float(s.get("initial_stop_loss") or px)
+        tp = float(s.get("take_profit") or px)
+        rd = abs(px - sl)
+        tp_dist = abs(tp - px)
+        be_trig = (px + rd) if is_long else (px - rd)
+        be_lock = (px + rd * 0.10) if is_long else (px - rd * 0.10)
+        l40_trig = (px + tp_dist * 0.70) if is_long else (px - tp_dist * 0.70)
+        l40_px = (px + tp_dist * 0.40) if is_long else (px - tp_dist * 0.40)
+
+        # 7 Real Bot Gates -> exact 1..99% (100% ONLY when signal fires & slot free)
+        g1_slot = 10 if (slots_free and sym not in open_coins) else 0
+        mtf_aligned = int(s.get("mtf_up", 0) if is_long else s.get("mtf_down", 0))
+        g2_ema = 20 if mtf_aligned >= 4 else (14 if mtf_aligned == 3 else (8 if mtf_aligned == 2 else 3))
+
+        adx_lo = float(p.get("adx_min", 20.0))
+        adx_hi = float(p.get("adx_max", 32.5))
+        if adx_lo <= adx <= adx_hi:
+            g3_adx = 15
+        else:
+            dist_a = (adx_lo - adx) if adx < adx_lo else (adx - adx_hi)
+            g3_adx = max(1, int(round(15.0 - dist_a * 1.1)))
+
+        min_v = max(1.0, float(p.get("min_vol_ratio", 1.2)))
+        vol_deadzone = (1.2 < vol_r <= 1.5)
+        if vol_r >= min_v and not vol_deadzone:
+            g4_vol = 15
+        elif vol_deadzone:
+            g4_vol = 11
+        else:
+            g4_vol = max(1, min(13, int(round((vol_r / max(0.5, min_v)) * 12.0))))
+
+        r_lo = float(p.get("rsi_long_min", 42) if is_long else p.get("rsi_short_min", 31))
+        r_hi = float(p.get("rsi_long_max", 64) if is_long else p.get("rsi_short_max", 58))
+        if r_lo <= rsi <= r_hi:
+            g5_rsi = 15
+        else:
+            dist_r = (r_lo - rsi) if rsi < r_lo else (rsi - r_hi)
+            g5_rsi = max(1, int(round(15.0 - dist_r * 0.8)))
+
+        if (is_long and btc_reg_lbl == "BULLISH") or ((not is_long) and btc_reg_lbl == "BEARISH"):
+            g6_btc4 = 15
+        elif btc_reg_lbl == "NEUTRAL":
+            g6_btc4 = 10
+        else:
+            g6_btc4 = 3
+
+        btc_rsi = float(btc_reg.get("rsi") or 50.0)
+        g7_btc1 = 10 if ((is_long and btc_rsi >= 48.0) or ((not is_long) and btc_rsi <= 52.0)) else 3
+
+        raw_pct = g1_slot + g2_ema + g3_adx + g4_vol + g5_rsi + g6_btc4 + g7_btc1
+        is_open_sig = has_bot_sig and (sym not in open_coins) and slots_free
+        if is_open_sig:
+            g1_slot, g2_ema, g3_adx, g4_vol, g5_rsi, g6_btc4, g7_btc1 = 10, 20, 15, 15, 15, 15, 10
+        pct = 100 if is_open_sig else min(99, max(1, raw_pct))
+
+        missing = []
+        if sym in open_coins:
+            missing.append("Already OPEN in Bot")
+        elif not slots_free:
+            missing.append(f"All {RISK_CONFIG.max_open_positions} slots occupied")
+        if not has_bot_sig:
+            if g2_ema < 20:
+                missing.append(f"MTF {mtf_aligned}/5 (need >=4/5)")
+            if g3_adx < 15:
+                missing.append(f"ADX {adx:.1f} (need {adx_lo:.1f}–{adx_hi:.1f})")
+            if g4_vol < 15:
+                missing.append(f"Vol {vol_r:.2f}x (need >={min_v:.1f}x)")
+            if g5_rsi < 15:
+                missing.append(f"RSI {rsi:.1f} (need {r_lo:.0f}–{r_hi:.0f})")
+            if g6_btc4 < 15:
+                missing.append(f"BTC Regime {btc_reg_lbl}")
+            if g7_btc1 < 10:
+                missing.append(f"BTC RSI {btc_rsi:.1f} ({'need >=48' if is_long else 'need <=52'})")
+            if not missing:
+                missing.append("Waiting for candle close / breakout trigger (99% = Still Blocked)")
+
+        status = "OPEN_NOW (100%)" if pct == 100 else ("ALMOST_READY (85–99%)" if pct >= 85 else ("WARMING_UP (70–84%)" if pct >= 70 else "WAITING"))
+        items.append({
+            "symbol": sym,
+            "side": bias,
+            "readiness_pct": pct,
+            "status": status,
+            "is_open_now": is_open_sig,
+            "already_open": sym in open_coins,
+            "live_price": px,
+            "entry": px,
+            "initial_sl": round(sl, 6),
+            "be_trigger": round(be_trig, 6),
+            "be_lock": round(be_lock, 6),
+            "lock40_trigger": round(l40_trig, 6),
+            "lock40_price": round(l40_px, 6),
+            "take_profit": round(tp, 6),
+            "adx": round(adx, 2),
+            "rsi": round(rsi, 2),
+            "vol_ratio": round(vol_r, 2),
+            "mtf": f"{mtf_aligned}/5",
+            "gates": {
+                "slot": g1_slot, "ema": g2_ema, "adx": g3_adx,
+                "vol": g4_vol, "rsi": g5_rsi, "btc4h": g6_btc4, "btc1h": g7_btc1,
+            },
+            "missing": missing,
+        })
+
+    items.sort(key=lambda x: (-x["readiness_pct"], x["symbol"]))
+    chart_coin = want_coin or (items[0]["symbol"] if items else "SOLUSDT")
+    df_bars = (load_candles(chart_coin, "4h", prefer_db=True).tail(32) if offline else superbot_app.scanner.fetch_live_candles(chart_coin, "4h", 35).tail(32))
+    bars = []
+    for _, r in df_bars.iterrows():
+        bars.append({
+            "ts": int(r["timestamp"]),
+            "open": float(r["open"]), "high": float(r["high"]),
+            "low": float(r["low"]), "close": float(r["close"]),
+        })
+    return jsonify({
+        "scanned_at": superbot_app.scanner.last_scan_at,
+        "btc_regime": btc_reg,
+        "open_slots": len(open_pos),
+        "max_slots": RISK_CONFIG.max_open_positions,
+        "coins": items,
+        "chart_coin": chart_coin,
+        "bars": bars,
+    })
+
+
+@app.route("/api/readiness/prices")
+def api_readiness_prices():
+    """Fast live mark-price poll for Tab 11 (updates Now: $... without page reload)."""
+    syms = [s["coin_symbol"] for s in (superbot_app.scanner.last_scan_results or []) if s.get("coin_symbol")]
+    if not syms:
+        syms = ["AAVEUSDT", "ADAUSDT", "DOGEUSDT", "ETHUSDT", "FETUSDT", "LTCUSDT", "SOLUSDT", "TAOUSDT"]
+    return jsonify({"prices": superbot_app.scanner.fetch_live_ticker_prices(syms)})
+
+
 if __name__ == "__main__":
     init_schema()
     superbot_app.start_background(interval_sec=30)
