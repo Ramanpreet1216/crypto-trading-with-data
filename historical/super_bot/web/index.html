@@ -262,6 +262,12 @@
             <option value="RUN_7FD8214C8A9E">Strategy 10A — Tight-SL 4-Slot ₹30K (₹10k→₹25k × 12x | 5.2% SL + 1.45x TP | PF 2.38, -38% SLs)</option>
             <option value="RUN_A7EFEFC84518">Strategy 9 — Profit-Scale ₹30K (₹10k→₹25k × 12x | 61.9% WR, +₹3.94L Pocket | 2026 +₹1.98L)</option>
             <option value="RUN_99DD0D952387">Strategy 8 — Max-Pocket ₹30K (₹10,000 × 12x × 3 Slots | 65.8% WR, +₹1.67L Pocket)</option>
+            <option value="RUN_CAC6C541DD74">10-Coin (+BTC+DOT) Safe 3e + Stage-3 Lock | 5 Slots (₹1.25L | PF 2.79, +₹9.19L)</option>
+            <option value="RUN_9238EE1F156C">10-Coin (+BTC+DOT) Safe 3e + Stage-3 Lock | 4 Slots (₹1.00L | PF 2.77, +₹9.09L)</option>
+            <option value="RUN_39CDC5BDF0DD">10-Coin (+BTC+DOT) Safe 3e + Stage-3 Lock | 6 Slots (₹1.50L | PF 2.79, +₹9.19L)</option>
+            <option value="RUN_F3A906F9D1AD">9-Coin (+BTC) Safe 3e + Stage-3 Lock | 4 Slots (₹1.00L | PF 2.94, +₹8.10L)</option>
+            <option value="RUN_4A80124996F9">9-Coin (+BTC) Safe 3e + Stage-3 Lock | 5 Slots (₹1.25L | PF 2.94, +₹8.10L)</option>
+            <option value="RUN_2F8B5F3A4736">9-Coin (+BTC) Safe 3e + Stage-3 Lock | 6 Slots (₹1.50L | PF 2.94, +₹8.10L)</option>
             <option value="RUN_B397295648BA">Strategy 7 — Super ₹30K Sec 115BBH (₹7,500 × 10x × 3 Slots | 58.9% WR, +₹1.11L Pocket)</option>
             <option value="RUN_EB89709317C7">Strategy 6B — Strict ₹7,500 × 10x | Loss-Cutter Shield 4 (₹5.57L Net, -55% SL Hits)</option>
             <option value="RUN_6F2939C9316A">Strategy 6A — Compounding Loss-Cutter Shield 4 (₹14.34L Net | -51% Fewer SL Hits)</option>
@@ -287,6 +293,12 @@
             <option value="35000">Margin: ₹35,000 / trade</option>
             <option value="50000">Margin: ₹50,000 / trade</option>
             <option value="100000">Margin: ₹1,00,000 / trade</option>
+          </select>
+          <select id="sel-slot-preset" onchange="onSlotPresetChange()" style="background:#1e1b4b;color:#c7d2fe;border-color:#6366f1;" class="bg-gray-900 border border-indigo-500 rounded px-3 py-1.5 text-indigo-200 font-mono font-bold">
+            <option value="" selected>Slots: Strategy Default</option>
+            <option value="4">4 Slots • ₹1.00L Wallet (₹25K / slot)</option>
+            <option value="5">5 Slots • ₹1.25L Wallet (₹25K / slot)</option>
+            <option value="6">6 Slots • ₹1.50L Wallet (₹25K / slot)</option>
           </select>
           <button onclick="downloadActiveRunCsv()" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded text-white font-semibold"><i class="fas fa-file-csv mr-1"></i>Download Full CSV</button>
           <button onclick="runManualBacktest()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded text-white font-semibold">Run New BTC 1h Test</button>
@@ -1241,6 +1253,24 @@
         if (r.run_id === "RUN_5210B9415243" || (r.strategy_id || "").includes("LOCK70_40")) {
           return `Safe 3e + Stage-3 Lock (Active Live | 70%→40% TP | DD 15.8%, 71.4% WR, PF 3.33) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
         }
+        if (r.run_id === "RUN_CAC6C541DD74" || r.strategy_id === "PORTFOLIO_10COIN_BTCDOT_S5") {
+          return `10-Coin (+BTC+DOT) Safe 3e + Stage-3 Lock | 5 Slots (₹1.25L | PF 2.79) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_9238EE1F156C" || r.strategy_id === "PORTFOLIO_10COIN_BTCDOT_S4") {
+          return `10-Coin (+BTC+DOT) Safe 3e + Stage-3 Lock | 4 Slots (₹1.00L | PF 2.77) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_39CDC5BDF0DD" || r.strategy_id === "PORTFOLIO_10COIN_BTCDOT_S6") {
+          return `10-Coin (+BTC+DOT) Safe 3e + Stage-3 Lock | 6 Slots (₹1.50L | PF 2.79) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_F3A906F9D1AD" || r.strategy_id === "PORTFOLIO_9COIN_BTC_S4") {
+          return `9-Coin (+BTC) Safe 3e + Stage-3 Lock | 4 Slots (₹1.00L | PF 2.94) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_4A80124996F9" || r.strategy_id === "PORTFOLIO_9COIN_BTC_S5") {
+          return `9-Coin (+BTC) Safe 3e + Stage-3 Lock | 5 Slots (₹1.25L | PF 2.94) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_2F8B5F3A4736" || r.strategy_id === "PORTFOLIO_9COIN_BTC_S6") {
+          return `9-Coin (+BTC) Safe 3e + Stage-3 Lock | 6 Slots (₹1.50L | PF 2.94) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
         if (r.run_id === "RUN_CECDBCDEF6FE" || (r.strategy_id || "").includes("SAFE3E")) {
           return `Safe Champion 3e (Base | 9/9 Green, DD 22.7%, PF 3.41) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
         }
@@ -1309,7 +1339,8 @@
       const priorityOrder = [
         "RUN_5210B9415243", "RUN_CECDBCDEF6FE", "RUN_539CF57A863D", "RUN_8B2C81649B8B", "RUN_2837682DD99F", "RUN_000F1CDAA747", "RUN_55403F42B122",
         "RUN_78CD49BCE94A", "RUN_2550A86BBAE5", "RUN_9BFB521E3359", "RUN_03E91DA9329B", "RUN_1E9C404BC10D", "RUN_6CBB4205A6BE", "RUN_7FD8214C8A9E",
-        "RUN_A7EFEFC84518", "RUN_99DD0D952387", "RUN_B397295648BA", "RUN_EB89709317C7",
+        "RUN_A7EFEFC84518", "RUN_99DD0D952387", "RUN_CAC6C541DD74", "RUN_9238EE1F156C", "RUN_39CDC5BDF0DD", "RUN_F3A906F9D1AD", "RUN_4A80124996F9", "RUN_2F8B5F3A4736",
+        "RUN_B397295648BA", "RUN_EB89709317C7",
         "RUN_6F2939C9316A", "RUN_BD561268A6F3", "RUN_FA1BA98177A9", "RUN_A0DA8D09EAEB",
         "RUN_3D3754CE6282", "RUN_5B1C8EF621B6",
       ];
@@ -1522,12 +1553,40 @@
       if (activeSubTab === "trades") loadSub3Data();
     }
 
+    const SLOT_BTC_RUN_MAP = {
+      "4": "RUN_F3A906F9D1AD",
+      "5": "RUN_4A80124996F9",
+      "6": "RUN_2F8B5F3A4736",
+    };
+    const SLOT_10COIN_RUN_MAP = {
+      "4": "RUN_9238EE1F156C",
+      "5": "RUN_CAC6C541DD74",
+      "6": "RUN_39CDC5BDF0DD",
+    };
+    const TEN_COIN_SET = new Set(Object.values(SLOT_10COIN_RUN_MAP));
+
+    function onSlotPresetChange() {
+      const slotVal = (document.getElementById("sel-slot-preset") || {}).value || "";
+      const curRun = (document.getElementById("sel-run-id") || {}).value || "";
+      const targetRun = TEN_COIN_SET.has(curRun) ? SLOT_10COIN_RUN_MAP[slotVal] : SLOT_BTC_RUN_MAP[slotVal];
+      if (!targetRun) return;
+      const modeSel = document.getElementById("sel-strategy-mode");
+      if (modeSel) modeSel.value = targetRun;
+      selectStrategyMode(targetRun);
+    }
+
     function selectStrategyMode(runId) {
       if (!runId || runId === "OTHER") return;
       const sel = document.getElementById("sel-run-id");
       if (sel) sel.value = runId;
       const fltRun = document.getElementById("flt-run");
       if (fltRun) fltRun.value = runId;
+      const slotSel = document.getElementById("sel-slot-preset");
+      if (slotSel) {
+        const matchedSlot = Object.keys(SLOT_BTC_RUN_MAP).find(k => SLOT_BTC_RUN_MAP[k] === runId)
+          || Object.keys(SLOT_10COIN_RUN_MAP).find(k => SLOT_10COIN_RUN_MAP[k] === runId);
+        slotSel.value = matchedSlot || "";
+      }
       resetDrilldown();
       loadRunReports();
       loadBacktestTrades();
@@ -1540,6 +1599,12 @@
       const v = sel.value;
       const hasOpt = Array.from(modeSel.options).some(o => o.value === v);
       modeSel.value = hasOpt ? v : "OTHER";
+      const slotSel = document.getElementById("sel-slot-preset");
+      if (slotSel) {
+        const matchedSlot = Object.keys(SLOT_BTC_RUN_MAP).find(k => SLOT_BTC_RUN_MAP[k] === v)
+          || Object.keys(SLOT_10COIN_RUN_MAP).find(k => SLOT_10COIN_RUN_MAP[k] === v);
+        slotSel.value = matchedSlot || "";
+      }
     }
 
     function resetDrilldown() {

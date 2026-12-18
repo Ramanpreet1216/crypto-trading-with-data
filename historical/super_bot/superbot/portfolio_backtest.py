@@ -894,6 +894,7 @@ def run_super_30k_115bbh_portfolio(
     exclude_strategy_ids: Tuple[str, ...] = (),
     stage3_tp_trig: float = 0.0,
     stage3_tp_lock: float = 0.0,
+    extra_coin_candidates: Dict[str, List[Dict[str, Any]]] = None,
     persist_run: bool = True,
     strategy_id_tag: str = "PORTFOLIO_SUPER_30K_115BBH_V1",
     run_label_str: str = "Strategy 7: Super ₹30K Sec 115BBH (Strict ₹7,500 × 10x × 3 Slots | Anti-Cluster + BTC 1h+4h)",
@@ -975,6 +976,31 @@ def run_super_30k_115bbh_portfolio(
             "strategy_id": sid, "version": int(ver), "family": fam, "params": p,
             "wr": float(wr), "pf": float(pf),
         })
+
+    if extra_coin_candidates:
+        for sym, cand_list in extra_coin_candidates.items():
+            if sym in exclude_coins or not cand_list:
+                continue
+            df = load_candles(sym, base_timeframe, prefer_db=True)
+            if len(df) < 220:
+                continue
+            p0 = cand_list[0]["params"]
+            if sym not in streams:
+                ind = compute_full_indicators(
+                    df,
+                    ema_fast=int(p0.get("ema_fast", 9)), ema_mid=int(p0.get("ema_mid", 21)),
+                    ema_slow=int(p0.get("ema_slow", 50)), ema_trend=int(p0.get("ema_trend", 200)),
+                    rsi_period=int(p0.get("rsi_period", 14)),
+                ).iloc[205:].reset_index(drop=True)
+                ts_arr = ind["timestamp"].to_numpy(dtype=np.int64)
+                all_ts.update(ts_arr.tolist())
+                streams[sym] = {
+                    "ts": ts_arr,
+                    "arr": {col: ind[col].to_numpy(dtype=np.float64) for col in cols_needed},
+                    "ts_to_idx": {int(t): i for i, t in enumerate(ts_arr)},
+                    "cands": [],
+                }
+            streams[sym]["cands"].extend(cand_list)
 
     timeline = sorted(all_ts)
     wallet = float(starting_wallet)
