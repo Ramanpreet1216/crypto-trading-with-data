@@ -1513,8 +1513,11 @@ def api_readiness_prices():
 
 
 if __name__ == "__main__":
+    import os
     init_schema()
     superbot_app.start_background(interval_sec=30)
     disc_status = superbot_app.ensure_10k_strategy_discovery_async(target_experiments=10000)
-    print(f"Super Bot Localhost Dashboard running at http://127.0.0.1:8500 (DRY_RUN=True | AUTONOMOUS LOOP ON | 10K Discovery: {disc_status})")
-    app.run(host="127.0.0.1", port=8500, debug=False)
+    bind_host = os.getenv("HOST", "127.0.0.1")
+    bind_port = int(os.getenv("PORT", "8500"))
+    print(f"Super Bot Dashboard running at http://{bind_host}:{bind_port} (DRY_RUN=True | AUTONOMOUS LOOP ON | 10K Discovery: {disc_status})")
+    app.run(host=bind_host, port=bind_port, debug=False)
