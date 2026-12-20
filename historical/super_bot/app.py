@@ -773,10 +773,17 @@ def api_backtest_drilldown(run_id):
     day_page = max(1, int(request.args.get("day_page", "1")))
     day_size = min(200, max(5, int(request.args.get("day_size", "30"))))
 
+    y_where = ["run_id=%s"]
+    y_params: list = [run_id]
+    if coin:
+        y_where.append("coin_symbol=%s")
+        y_params.append(coin)
+    y_where_sql = " AND ".join(y_where)
+
     yearly = _query_dicts(
         f"SELECT YEAR(exit_dt) AS year, {agg_cols} FROM backtest_trades "
-        "WHERE run_id=%s GROUP BY YEAR(exit_dt) ORDER BY year ASC",
-        (run_id,),
+        f"WHERE {y_where_sql} GROUP BY YEAR(exit_dt) ORDER BY year ASC",
+        tuple(y_params),
     )
     orig_start_cap = float((run_row or {}).get("initial_capital_inr") or 30000.0)
     orig_avg_row = _query_dicts("SELECT AVG(margin_inr) AS avg_m FROM backtest_trades WHERE run_id=%s", (run_id,))
@@ -794,22 +801,53 @@ def api_backtest_drilldown(run_id):
         yr_num = int(y["year"])
         y["year_window"] = f"{yr_num} (Jan–Dec)"
         _attach_post_tax(y, tax_mode=tax_mode)
-        y["annual_roi_pct"] = round((y["net_post_tax_inr"] / start_cap) * 100.0, 2) if (tax_mode == "115bbh" or sim_margin > 0.0) else ym_roi.get(yr_num, round((y["net_pnl_inr"] / start_cap) * 100.0, 2))
+        y["annual_roi_pct"] = round((y["net_post_tax_inr"] / start_cap) * 100.0, 2) if (tax_mode == "115bbh" or sim_margin > 0.0 or coin) else ym_roi.get(yr_num, round((y["net_pnl_inr"] / start_cap) * 100.0, 2))
         pk = conc_all["by_year"].get(yr_num, {"peak_slots": 1, "peak_margin_inr": float(y.get("max_margin_inr") or 0)})
         y["peak_slots"] = pk["peak_slots"]
         y["peak_margin_inr"] = pk["peak_margin_inr"]
         eq += y["net_post_tax_inr"]
         equity_curve.append(round(eq, 2))
 
-    yearly_agg = _query_dicts(f"SELECT {agg_cols} FROM backtest_trades WHERE run_id=%s", (run_id,))[0] if yearly else {}
+    yearly_agg = _query_dicts(f"SELECT {agg_cols} FROM backtest_trades WHERE {y_where_sql}", tuple(y_params))[0] if yearly else {}
     yearly_totals = _build_period_totals(yearly, yearly_agg, start_cap, conc_all["overall"], roi_key="annual_roi_pct")
 
     if run_row is not None:
         run_row["effective_tax_mode"] = tax_mode
         run_row["effective_sim_margin_inr"] = sim_margin
+        run_row["effective_coin"] = coin
         run_row["effective_start_capital_inr"] = start_cap
         run_row["effective_tax_inr"] = round(sum(y["tax_inr"] for y in yearly), 2)
         run_row["effective_net_pocket_inr"] = round(sum(y["net_post_tax_inr"] for y in yearly), 2)
+        if coin:
+            coin_trades = _query_dicts(
+                f"SELECT net_pnl_inr, tax_estimate_inr, exit_reason FROM backtest_trades WHERE {y_where_sql} ORDER BY exit_ts ASC",
+                tuple(y_params),
+            )
+            f_mult = (sim_margin / orig_avg_m) if (sim_margin > 0.0 and orig_avg_m > 0.0) else 1.0
+            c_tot = len(coin_trades)
+            c_wins = sum(1 for t in coin_trades if str(t.get("exit_reason") or "") in ("TP_HIT", "PROFIT_LOCK_40", "BREAKEVEN_LOCK") or float(t.get("net_pnl_inr") or 0) > 0)
+            gp, gl = 0.0, 0.0
+            c_eq, c_peak, c_dd = start_cap, start_cap, 0.0
+            for t in coin_trades:
+                n_pre = float(t.get("net_pnl_inr") or 0.0) * f_mult
+                tx = (float(t.get("tax_estimate_inr") or 0.0) * f_mult) if tax_mode == "115bbh" else 0.0
+                if tax_mode == "115bbh" and tx <= 0 and n_pre > 0:
+                    tx = round(n_pre * 0.312, 2)
+                n_post = n_pre - tx
+                if n_post > 0:
+                    gp += n_post
+                else:
+                    gl += abs(n_post)
+                c_eq += n_post
+                if c_eq > c_peak:
+                    c_peak = c_eq
+                dd_p = ((c_peak - c_eq) / c_peak) * 100.0 if c_peak > 0 else 0.0
+                if dd_p > c_dd:
+                    c_dd = dd_p
+            run_row["total_trades"] = c_tot
+            run_row["win_rate_pct"] = round(100.0 * c_wins / c_tot, 2) if c_tot > 0 else 0.0
+            run_row["profit_factor"] = round(gp / gl, 3) if gl > 0 else (99.0 if gp > 0 else 0.0)
+            run_row["max_drawdown_pct"] = round(c_dd, 2)
 
     # Coin breakdown inside selected Year (or full run)
     c_where, c_params = ["run_id = %s"], [run_id]

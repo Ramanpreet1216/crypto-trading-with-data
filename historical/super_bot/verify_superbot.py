@@ -70,6 +70,8 @@ def main():
     assert float(dd["yearly_totals"]["total_margin_inr"]) > 0 and float(dd["yearly_totals"]["peak_margin_inr"]) > 0
     assert float(dd["yearly"][0]["total_margin_inr"]) > 0 and int(dd["yearly"][0]["peak_slots"]) >= 1
     assert len(dd.get("equity_curve", [])) == len(dd["yearly"]) + 1
+    dd_btc = client.get("/api/backtest/drilldown/RUN_CAC6C541DD74?coin=BTCUSDT&tax_mode=115bbh").get_json()
+    assert int(dd_btc["run"]["total_trades"]) == 45 and int(dd_btc["yearly_totals"]["trades"]) == 45
     assert dd["yearly"][-1]["avg_tp_hours"] is not None and dd["yearly"][-1]["avg_sl_hours"] is not None
     assert dd["yearly"][-1]["tp_hits"] > 0 and dd["yearly"][-1]["sl_hits"] > 0
     assert dd["day_pagination"]["page"] == 1 and dd["day_pagination"]["total_pages"] >= 1

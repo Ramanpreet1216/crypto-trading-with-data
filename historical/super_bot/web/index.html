@@ -300,6 +300,9 @@
             <option value="5">5 Slots • ₹1.25L Wallet (₹25K / slot)</option>
             <option value="6">6 Slots • ₹1.50L Wallet (₹25K / slot)</option>
           </select>
+          <select id="sel-report-coin" onchange="onReportCoinChange()" style="background:#0f172a;color:#38bdf8;border-color:#0284c7;" class="bg-gray-900 border border-sky-500 rounded px-3 py-1.5 text-sky-300 font-mono font-bold">
+            <option value="">Coin: All Coins</option>
+          </select>
           <button onclick="downloadActiveRunCsv()" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 rounded text-white font-semibold"><i class="fas fa-file-csv mr-1"></i>Download Full CSV</button>
           <button onclick="runManualBacktest()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded text-white font-semibold">Run New BTC 1h Test</button>
         </div>
@@ -1553,6 +1556,23 @@
       if (activeSubTab === "trades") loadSub3Data();
     }
 
+    function getReportCoin() {
+      return ((document.getElementById("sel-report-coin") || {}).value || "").trim().toUpperCase();
+    }
+
+    function onReportCoinChange() {
+      const c = getReportCoin();
+      sub3State.coin = c;
+      sub3State.page = 1;
+      sub3State.dayPage = 1;
+      const fltCoin = document.getElementById("flt-coin");
+      if (fltCoin) fltCoin.value = c;
+      expandedInlineYear = null;
+      loadRunReports();
+      loadBacktestTrades();
+      if (activeSubTab === "trades") loadSub3Data();
+    }
+
     const SLOT_BTC_RUN_MAP = {
       "4": "RUN_F3A906F9D1AD",
       "5": "RUN_4A80124996F9",
@@ -1688,11 +1708,19 @@
       if (!runId) return;
       const tm = getTaxMode();
       const sm = getSimMargin();
+      const rc = getReportCoin();
       const smQs = sm ? `&sim_margin=${encodeURIComponent(sm)}` : "";
+      const rcQs = rc ? `&coin=${encodeURIComponent(rc)}` : "";
       const [dd, rep] = await Promise.all([
-        fetch(`/api/backtest/drilldown/${runId}?day_page=1&day_size=30&tax_mode=${encodeURIComponent(tm)}${smQs}`).then(r => r.json()),
+        fetch(`/api/backtest/drilldown/${runId}?day_page=1&day_size=30&tax_mode=${encodeURIComponent(tm)}${smQs}${rcQs}`).then(r => r.json()),
         fetch(`/api/backtest/reports/${runId}`).then(r => r.json()),
       ]);
+      const coinSel = document.getElementById("sel-report-coin");
+      if (coinSel && Array.isArray(dd.coins)) {
+        const syms = dd.coins.map(x => x.coin_symbol).filter(Boolean).sort();
+        coinSel.innerHTML = `<option value="">Coin: All Coins (${syms.length})</option>` + syms.map(s => `<option value="${s}">Coin: ${s}</option>`).join("");
+        coinSel.value = syms.includes(rc) ? rc : "";
+      }
       reportData = dd;
       const run = dd.run || {};
       const startCap = Number(run.effective_start_capital_inr || run.initial_capital_inr || 30000);
