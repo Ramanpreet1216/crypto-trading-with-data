@@ -262,6 +262,7 @@
             <option value="RUN_7FD8214C8A9E">Strategy 10A — Tight-SL 4-Slot ₹30K (₹10k→₹25k × 12x | 5.2% SL + 1.45x TP | PF 2.38, -38% SLs)</option>
             <option value="RUN_A7EFEFC84518">Strategy 9 — Profit-Scale ₹30K (₹10k→₹25k × 12x | 61.9% WR, +₹3.94L Pocket | 2026 +₹1.98L)</option>
             <option value="RUN_99DD0D952387">Strategy 8 — Max-Pocket ₹30K (₹10,000 × 12x × 3 Slots | 65.8% WR, +₹1.67L Pocket)</option>
+            <option value="RUN_C408C16B4CEF">₹50K Start • 16% Compounding (₹8K→Up, 5 Slots, 20% Reserve) | 10-Coin (+BTC+DOT | +₹30.00L)</option>
             <option value="RUN_CAC6C541DD74">10-Coin (+BTC+DOT) Safe 3e + Stage-3 Lock | 5 Slots (₹1.25L | PF 2.79, +₹9.19L)</option>
             <option value="RUN_9238EE1F156C">10-Coin (+BTC+DOT) Safe 3e + Stage-3 Lock | 4 Slots (₹1.00L | PF 2.77, +₹9.09L)</option>
             <option value="RUN_39CDC5BDF0DD">10-Coin (+BTC+DOT) Safe 3e + Stage-3 Lock | 6 Slots (₹1.50L | PF 2.79, +₹9.19L)</option>
@@ -285,6 +286,7 @@
           </select>
           <select id="sel-sim-margin" onchange="onSimMarginChange()" style="background:#064e3b;color:#a7f3d0;border-color:#10b981;" class="bg-gray-900 border border-green-500 rounded px-3 py-1.5 text-green-200 font-mono font-bold">
             <option value="" selected>Margin / Trade: Strategy Default</option>
+            <option value="compound_16">Compounding: 16% Wallet / trade (20% Reserve)</option>
             <option value="2000">Margin: ₹2,000 / trade</option>
             <option value="5000">Margin: ₹5,000 / trade</option>
             <option value="10000">Margin: ₹10,000 / trade</option>
@@ -1256,6 +1258,9 @@
         if (r.run_id === "RUN_5210B9415243" || (r.strategy_id || "").includes("LOCK70_40")) {
           return `Safe 3e + Stage-3 Lock (Active Live | 70%→40% TP | DD 15.8%, 71.4% WR, PF 3.33) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
         }
+        if (r.run_id === "RUN_C408C16B4CEF" || r.strategy_id === "PORTFOLIO_10COIN_50K_COMP16_S5") {
+          return `₹50K Start • 16% Compounding (₹8K→Up, 5 Slots, 20% Reserve) | 10-Coin (+BTC+DOT) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
         if (r.run_id === "RUN_CAC6C541DD74" || r.strategy_id === "PORTFOLIO_10COIN_BTCDOT_S5") {
           return `10-Coin (+BTC+DOT) Safe 3e + Stage-3 Lock | 5 Slots (₹1.25L | PF 2.79) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
         }
@@ -1342,7 +1347,7 @@
       const priorityOrder = [
         "RUN_5210B9415243", "RUN_CECDBCDEF6FE", "RUN_539CF57A863D", "RUN_8B2C81649B8B", "RUN_2837682DD99F", "RUN_000F1CDAA747", "RUN_55403F42B122",
         "RUN_78CD49BCE94A", "RUN_2550A86BBAE5", "RUN_9BFB521E3359", "RUN_03E91DA9329B", "RUN_1E9C404BC10D", "RUN_6CBB4205A6BE", "RUN_7FD8214C8A9E",
-        "RUN_A7EFEFC84518", "RUN_99DD0D952387", "RUN_CAC6C541DD74", "RUN_9238EE1F156C", "RUN_39CDC5BDF0DD", "RUN_F3A906F9D1AD", "RUN_4A80124996F9", "RUN_2F8B5F3A4736",
+        "RUN_A7EFEFC84518", "RUN_99DD0D952387", "RUN_C408C16B4CEF", "RUN_CAC6C541DD74", "RUN_9238EE1F156C", "RUN_39CDC5BDF0DD", "RUN_F3A906F9D1AD", "RUN_4A80124996F9", "RUN_2F8B5F3A4736",
         "RUN_B397295648BA", "RUN_EB89709317C7",
         "RUN_6F2939C9316A", "RUN_BD561268A6F3", "RUN_FA1BA98177A9", "RUN_A0DA8D09EAEB",
         "RUN_3D3754CE6282", "RUN_5B1C8EF621B6",

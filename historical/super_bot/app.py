@@ -675,6 +675,65 @@ def _attach_post_tax(row: dict, tax_mode: str = "115bbh") -> dict:
     return row
 
 
+def _simulate_compound_16_trades(run_id: str, start_cap: float, tax_mode: str = "115bbh") -> list:
+    """Walk trades chronologically and apply exact 16% wallet compounding (20% reserve)."""
+    rows = _query_dicts(
+        "SELECT *, ROUND((exit_ts - entry_ts) / 3600000.0, 2) AS duration_hours "
+        "FROM backtest_trades WHERE run_id=%s ORDER BY exit_ts ASC, entry_ts ASC",
+        (run_id,),
+    )
+    wallet = float(start_cap or 50000.0)
+    out = []
+    for r in rows:
+        t = dict(r)
+        dyn_m = max(500.0, round((wallet * 0.16) / 100.0) * 100.0)
+        _scale_trade_row(t, dyn_m)
+        _attach_post_tax(t, tax_mode=tax_mode)
+        wallet += float(t["net_post_tax_inr"])
+        t["wallet_after"] = round(wallet, 2)
+        out.append(t)
+    return out
+
+
+def _agg_compound_bucket(trades: list, extra: dict = None) -> dict:
+    """Aggregate a list of compounded trade dicts into period summary fields."""
+    n = len(trades)
+    wins = sum(1 for t in trades if float(t.get("net_pnl_inr") or 0) > 0)
+    losses = n - wins
+    tp_h = [float(t.get("duration_hours") or 0) for t in trades if str(t.get("exit_reason") or "") in ("TP", "TP_HIT")]
+    sl_h = [float(t.get("duration_hours") or 0) for t in trades if str(t.get("exit_reason") or "") in ("SL", "SL_HIT")]
+    d = {
+        "trades": n,
+        "wins": wins,
+        "losses": losses,
+        "longs": sum(1 for t in trades if t.get("side") == "LONG"),
+        "shorts": sum(1 for t in trades if t.get("side") == "SHORT"),
+        "tp_hits": len(tp_h),
+        "sl_hits": len(sl_h),
+        "be_hits": sum(1 for t in trades if t.get("exit_reason") == "BREAKEVEN_LOCK"),
+        "lock_hits": sum(1 for t in trades if str(t.get("exit_reason") or "").startswith("PROFIT_LOCK")),
+        "win_rate_pct": round(100.0 * wins / n, 1) if n > 0 else 0.0,
+        "unique_coins": ", ".join(sorted({str(t.get("coin_symbol") or "").replace("USDT", "") for t in trades if t.get("coin_symbol")})),
+        "avg_duration_hours": round(sum(float(t.get("duration_hours") or 0) for t in trades) / n, 2) if n > 0 else 0.0,
+        "avg_tp_hours": round(sum(tp_h) / len(tp_h), 2) if tp_h else None,
+        "avg_sl_hours": round(sum(sl_h) / len(sl_h), 2) if sl_h else None,
+        "gross_pnl_inr": round(sum(float(t.get("gross_pnl_inr") or 0) for t in trades), 2),
+        "expenses_inr": round(sum(float(t.get("fee_inr") or 0) + float(t.get("gst_inr") or 0) + float(t.get("funding_inr") or 0) + float(t.get("slippage_inr") or 0) for t in trades), 2),
+        "tds_inr": round(sum(float(t.get("tds_withheld_inr") or 0) for t in trades), 2),
+        "net_pnl_inr": round(sum(float(t.get("net_pnl_inr") or 0) for t in trades), 2),
+        "total_margin_inr": round(sum(float(t.get("margin_inr") or 0) for t in trades), 2),
+        "avg_margin_inr": round(sum(float(t.get("margin_inr") or 0) for t in trades) / n, 2) if n > 0 else 0.0,
+        "max_margin_inr": round(max((float(t.get("margin_inr") or 0) for t in trades), default=0.0), 2),
+        "avg_leverage": round(sum(float(t.get("leverage") or 0) for t in trades) / n, 2) if n > 0 else 0.0,
+        "total_pos_size_inr": round(sum(float(t.get("position_size_inr") or 0) for t in trades), 2),
+        "sum_115bbh_tax_inr": round(sum(float(t.get("tax_inr") or 0) for t in trades), 2),
+    }
+    if extra:
+        d.update(extra)
+    _attach_post_tax(d, tax_mode="115bbh" if any(float(t.get("tax_inr") or 0) > 0 for t in trades) else "43_5")
+    return d
+
+
 def _compute_peak_concurrent_stats(run_id: str, coin: str = "", year: str = "", month: str = "", sim_margin: float = 0.0) -> dict:
     """Compute peak simultaneous open slots & INR margin across the whole run and per Year / Month / Day."""
     from datetime import datetime, timezone
@@ -765,13 +824,101 @@ def api_backtest_drilldown(run_id):
     run = _query_dicts("SELECT * FROM backtest_runs WHERE run_id=%s", (run_id,))
     run_row = run[0] if run else None
     tax_mode = _resolve_tax_mode(request.args.get("tax_mode", "auto"), run_row)
-    sim_margin = _parse_sim_margin(request.args.get("sim_margin", ""))
+    sim_margin_raw = request.args.get("sim_margin", "").strip().lower()
+    is_compound_16 = (sim_margin_raw == "compound_16")
+    sim_margin = 0.0 if is_compound_16 else _parse_sim_margin(sim_margin_raw)
     agg_cols = _trade_agg_cols(sim_margin)
     year = request.args.get("year", "").strip()
     coin = request.args.get("coin", "").strip().upper()
     month = request.args.get("month", "").strip()
     day_page = max(1, int(request.args.get("day_page", "1")))
     day_size = min(200, max(5, int(request.args.get("day_size", "30"))))
+
+    if is_compound_16:
+        start_cap = float((run_row or {}).get("initial_capital_inr") or 50000.0)
+        all_comp = _simulate_compound_16_trades(run_id, start_cap, tax_mode=tax_mode)
+        comp_y = [t for t in all_comp if (not coin or str(t.get("coin_symbol") or "").upper() == coin)]
+        by_yr, by_coin, by_mo, by_day = {}, {}, {}, {}
+        for t in comp_y:
+            xd = str(t.get("exit_dt") or "")
+            yr_k = int(xd[:4]) if len(xd) >= 4 else 2026
+            by_yr.setdefault(yr_k, []).append(t)
+        for t in all_comp:
+            xd = str(t.get("exit_dt") or "")
+            yr_k = xd[:4]
+            if not year or yr_k == str(year):
+                by_coin.setdefault(str(t.get("coin_symbol") or ""), []).append(t)
+                if not coin or str(t.get("coin_symbol") or "").upper() == coin:
+                    mo_k = xd[:7]
+                    by_mo.setdefault(mo_k, []).append(t)
+                    if not month or mo_k == month:
+                        by_day.setdefault(xd[:10], []).append(t)
+        eq = start_cap
+        equity_curve = [round(eq, 2)]
+        yearly = []
+        for yr_num in sorted(by_yr.keys()):
+            yb = _agg_compound_bucket(by_yr[yr_num], {"year": yr_num, "year_window": f"{yr_num} (Jan–Dec)"})
+            _attach_post_tax(yb, tax_mode=tax_mode)
+            yb["annual_roi_pct"] = round((yb["net_post_tax_inr"] / start_cap) * 100.0, 2) if start_cap > 0 else 0.0
+            yb["peak_slots"] = 5
+            yb["peak_margin_inr"] = yb["max_margin_inr"]
+            eq += yb["net_post_tax_inr"]
+            equity_curve.append(round(eq, 2))
+            yearly.append(yb)
+        y_agg = _agg_compound_bucket(comp_y) if comp_y else {}
+        yearly_totals = _build_period_totals(yearly, y_agg, start_cap, {"peak_slots": 5, "peak_margin_inr": y_agg.get("max_margin_inr", 0.0)}, roi_key="annual_roi_pct")
+        if run_row is not None:
+            c_tot = len(comp_y)
+            c_wins = sum(1 for t in comp_y if float(t.get("net_post_tax_inr") or 0) > 0)
+            gp = sum(float(t["net_post_tax_inr"]) for t in comp_y if float(t["net_post_tax_inr"]) > 0)
+            gl = sum(abs(float(t["net_post_tax_inr"])) for t in comp_y if float(t["net_post_tax_inr"]) <= 0)
+            ce, cp, cdd = start_cap, start_cap, 0.0
+            for t in comp_y:
+                ce += float(t["net_post_tax_inr"])
+                cp = max(cp, ce)
+                if cp > 0:
+                    cdd = max(cdd, ((cp - ce) / cp) * 100.0)
+            run_row["effective_tax_mode"] = tax_mode
+            run_row["effective_sim_margin_inr"] = 0.0
+            run_row["effective_coin"] = coin
+            run_row["effective_start_capital_inr"] = start_cap
+            run_row["effective_tax_inr"] = round(sum(y["tax_inr"] for y in yearly), 2)
+            run_row["effective_net_pocket_inr"] = round(sum(y["net_post_tax_inr"] for y in yearly), 2)
+            run_row["total_trades"] = c_tot
+            run_row["win_rate_pct"] = round(100.0 * c_wins / c_tot, 2) if c_tot > 0 else 0.0
+            run_row["profit_factor"] = round(gp / gl, 3) if gl > 0 else (99.0 if gp > 0 else 0.0)
+            run_row["max_drawdown_pct"] = round(cdd, 2)
+        coins = sorted((_agg_compound_bucket(v, {"coin_symbol": k}) for k, v in by_coin.items()), key=lambda x: x["net_pnl_inr"], reverse=True)
+        mo_keys = sorted(by_mo.keys()) if year else sorted(by_mo.keys(), reverse=True)
+        monthly = []
+        for mk in mo_keys:
+            mb = _agg_compound_bucket(by_mo[mk], {"month_key": mk})
+            _attach_post_tax(mb, tax_mode=tax_mode)
+            mb["monthly_roi_pct"] = round((mb["net_post_tax_inr"] / start_cap) * 100.0, 1) if start_cap > 0 else 0.0
+            mb["peak_slots"] = 5
+            mb["peak_margin_inr"] = mb["max_margin_inr"]
+            monthly.append(mb)
+        m_flat = [t for mk in mo_keys for t in by_mo[mk]]
+        m_agg = _agg_compound_bucket(m_flat) if m_flat else {}
+        monthly_totals = _build_period_totals(monthly, m_agg, start_cap, {"peak_slots": 5, "peak_margin_inr": m_agg.get("max_margin_inr", 0.0)}, roi_key="monthly_roi_pct")
+        day_keys = sorted(by_day.keys(), reverse=True)
+        all_days = [_agg_compound_bucket(by_day[dk], {"trade_date": dk, "peak_slots": 5, "peak_margin_inr": max((float(t.get("margin_inr") or 0) for t in by_day[dk]), default=0.0)}) for dk in day_keys]
+        d_flat = [t for dk in day_keys for t in by_day[dk]]
+        d_agg = _agg_compound_bucket(d_flat) if d_flat else {}
+        daily_totals = _build_period_totals(all_days, d_agg, start_cap, {"peak_slots": 5, "peak_margin_inr": d_agg.get("max_margin_inr", 0.0)}, roi_key="daily_roi_pct")
+        daily_totals["days_count"] = len(all_days)
+        day_total = len(all_days)
+        day_total_pages = max(1, (int(day_total) + day_size - 1) // day_size)
+        day_page = min(day_page, day_total_pages)
+        daily = all_days[(day_page - 1) * day_size : day_page * day_size]
+        return jsonify({
+            "run": run_row, "tax_mode": tax_mode, "sim_margin_inr": "compound_16",
+            "filters": {"year": year, "coin": coin, "month": month},
+            "equity_curve": equity_curve, "yearly": yearly, "yearly_totals": yearly_totals,
+            "coins": coins, "monthly": monthly, "monthly_totals": monthly_totals,
+            "daily": daily, "daily_totals": daily_totals,
+            "day_pagination": {"page": day_page, "page_size": day_size, "total_count": int(day_total), "total_pages": day_total_pages},
+        })
 
     y_where = ["run_id=%s"]
     y_params: list = [run_id]
@@ -1031,9 +1178,49 @@ def _attach_post_exit_status(row: dict) -> dict:
 def api_backtest_trades():
     where_sql, params = _trade_where_from_args(request.args)
     run_id = request.args.get("run_id", "").strip()
-    run_row = _query_dicts("SELECT tax_model FROM backtest_runs WHERE run_id=%s", (run_id,))[0] if run_id else None
+    run_row = _query_dicts("SELECT tax_model, initial_capital_inr FROM backtest_runs WHERE run_id=%s", (run_id,))[0] if run_id else None
     tax_mode = _resolve_tax_mode(request.args.get("tax_mode", "auto"), run_row)
-    sim_margin = _parse_sim_margin(request.args.get("sim_margin", ""))
+    sim_margin_raw = request.args.get("sim_margin", "").strip().lower()
+    if sim_margin_raw == "compound_16" and run_id:
+        start_cap = float((run_row or {}).get("initial_capital_inr") or 50000.0)
+        comp_all = _simulate_compound_16_trades(run_id, start_cap, tax_mode=tax_mode)
+        f_coin = request.args.get("coin", "").strip().upper()
+        f_year = request.args.get("year", "").strip()
+        f_month = request.args.get("month", "").strip()
+        f_date = request.args.get("date", "").strip()
+        f_side = request.args.get("side", "").strip().upper()
+        f_out = request.args.get("outcome", "").strip().upper()
+        filtered = []
+        for t in comp_all:
+            xd = str(t.get("exit_dt") or "")
+            if f_coin and str(t.get("coin_symbol") or "").upper() != f_coin:
+                continue
+            if f_year and xd[:4] != f_year:
+                continue
+            if f_month and xd[:7] != f_month:
+                continue
+            if f_date and xd[:10] != f_date:
+                continue
+            if f_side and str(t.get("side") or "").upper() != f_side:
+                continue
+            if f_out and str(t.get("exit_reason") or "").upper() != f_out:
+                continue
+            filtered.append(t)
+        filtered.sort(key=lambda x: int(x.get("entry_ts") or 0), reverse=True)
+        page = max(1, int(request.args.get("page", "1")))
+        default_ps = request.args.get("limit", "25")
+        page_size = min(200, max(1, int(request.args.get("page_size", default_ps))))
+        total_count = len(filtered)
+        total_pages = max(1, (total_count + page_size - 1) // page_size)
+        page = min(page, total_pages)
+        rows = [_attach_post_exit_status(r) for r in filtered[(page - 1) * page_size : page * page_size]]
+        agg = _agg_compound_bucket(filtered) if filtered else {}
+        return jsonify({
+            "trades": rows, "summary": agg, "tax_mode": tax_mode,
+            "sim_margin_inr": "compound_16", "page": page, "page_size": page_size,
+            "total_count": total_count, "total_pages": total_pages,
+        })
+    sim_margin = _parse_sim_margin(sim_margin_raw)
     agg_cols = _trade_agg_cols(sim_margin)
     page = max(1, int(request.args.get("page", "1")))
     default_ps = request.args.get("limit", "25")

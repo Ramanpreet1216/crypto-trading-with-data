@@ -894,6 +894,8 @@ def run_super_30k_115bbh_portfolio(
     exclude_strategy_ids: Tuple[str, ...] = (),
     stage3_tp_trig: float = 0.0,
     stage3_tp_lock: float = 0.0,
+    compound_pct: float = 0.0,
+    reserve_pct: float = 0.0,
     extra_coin_candidates: Dict[str, List[Dict[str, Any]]] = None,
     persist_run: bool = True,
     strategy_id_tag: str = "PORTFOLIO_SUPER_30K_115BBH_V1",
@@ -1030,14 +1032,19 @@ def run_super_30k_115bbh_portfolio(
         cum_tax = sum(t["tax_estimate_inr"] for t in trades)
         eff_wallet = wallet - cum_tax
         div = scale_divisor if scale_divisor > 0 else max_slots
-        trade_margin = (
-            min(float(profit_scale_cap_inr), max(float(fixed_margin_inr), round((eff_wallet / div) / 500.0) * 500.0))
-            if profit_scale_cap_inr > 0
-            else float(fixed_margin_inr)
-        )
-        if len(open_positions) >= max_slots or eff_wallet < fixed_margin_inr:
+        if compound_pct > 0.0:
+            raw_cm = max(500.0, round((eff_wallet * float(compound_pct)) / 100.0) * 100.0)
+            trade_margin = min(float(profit_scale_cap_inr), raw_cm) if profit_scale_cap_inr > 0 else raw_cm
+        else:
+            trade_margin = (
+                min(float(profit_scale_cap_inr), max(float(fixed_margin_inr), round((eff_wallet / div) / 500.0) * 500.0))
+                if profit_scale_cap_inr > 0
+                else float(fixed_margin_inr)
+            )
+        min_free = eff_wallet * max(0.0, float(reserve_pct))
+        if len(open_positions) >= max_slots or eff_wallet < (500.0 if compound_pct > 0.0 else fixed_margin_inr):
             continue
-        avail_margin = eff_wallet - sum(p["margin_inr"] for p in open_positions.values())
+        avail_margin = eff_wallet - sum(p["margin_inr"] for p in open_positions.values()) - min_free
         if avail_margin < trade_margin:
             continue
 
