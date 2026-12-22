@@ -2,6 +2,7 @@
 import json
 import time
 import requests
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 from datetime import datetime, timezone
@@ -23,33 +24,38 @@ class IntelligentScanner:
         self.last_scan_results: List[Dict[str, Any]] = []
         self.last_btc_regime: Dict[str, Any] = {"regime": "NEUTRAL", "rsi": 50.0, "adx": 20.0}
         self.last_scan_at: Optional[str] = None
+        self._http = requests.Session()
 
     def fetch_live_candles(self, symbol: str, interval: str = "1h", limit: int = 220) -> pd.DataFrame:
-        """Fetch live candles from Binance/CoinDCX public API; fall back to local historical CSV/DB."""
-        try:
-            r = requests.get(
-                "https://api.binance.com/api/v3/klines",
-                params={"symbol": symbol, "interval": interval, "limit": limit},
-                timeout=4.0,
-            )
-            if r.status_code == 200:
-                raw = r.json()
-                if isinstance(raw, list) and len(raw) >= 50:
-                    rows = [
-                        {
-                            "timestamp": int(c[0]),
-                            "datetime": datetime.fromtimestamp(c[0] / 1000.0, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
-                            "open": float(c[1]),
-                            "high": float(c[2]),
-                            "low": float(c[3]),
-                            "close": float(c[4]),
-                            "volume": float(c[5]),
-                        }
-                        for c in raw
-                    ]
-                    return pd.DataFrame(rows)
-        except Exception:
-            pass
+        """Fetch live candles from Binance Futures (fallback Spot), then local CSV/DB."""
+        for url in (
+            "https://fapi.binance.com/fapi/v1/klines",
+            "https://api.binance.com/api/v3/klines",
+        ):
+            try:
+                r = self._http.get(
+                    url,
+                    params={"symbol": symbol, "interval": interval, "limit": limit},
+                    timeout=4.0,
+                )
+                if r.status_code == 200:
+                    raw = r.json()
+                    if isinstance(raw, list) and len(raw) >= 50:
+                        rows = [
+                            {
+                                "timestamp": int(c[0]),
+                                "datetime": datetime.fromtimestamp(c[0] / 1000.0, tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                                "open": float(c[1]),
+                                "high": float(c[2]),
+                                "low": float(c[3]),
+                                "close": float(c[4]),
+                                "volume": float(c[5]),
+                            }
+                            for c in raw
+                        ]
+                        return pd.DataFrame(rows)
+            except Exception:
+                continue
 
         # Offline / localhost fallback from verified CSV/MariaDB data
         df = load_candles(symbol, interval, prefer_db=True)
@@ -286,12 +292,28 @@ class IntelligentScanner:
             self.last_scan_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
             return []
 
+        prefetched: Dict[tuple, pd.DataFrame] = {}
+        if not prefer_offline:
+            jobs = []
+            for s in strats[:max_coins]:
+                c_sym, c_tf = s["coin_symbol"], s["timeframe"]
+                htf = "4h" if c_tf in ("15m", "1h") else "1d"
+                jobs.append((c_sym, c_tf, 250))
+                jobs.append((c_sym, htf, 60))
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                futs = {(c_sym, t_f): pool.submit(self.fetch_live_candles, c_sym, t_f, lim) for (c_sym, t_f, lim) in set(jobs)}
+                for k, fut in futs.items():
+                    try:
+                        prefetched[k] = fut.result(timeout=8.0)
+                    except Exception:
+                        pass
+
         results = []
         for s in strats[:max_coins]:
             coin = s["coin_symbol"]
             tf = s["timeframe"]
             p = s["params"]
-            df = load_candles(coin, tf, prefer_db=True).tail(250) if prefer_offline else self.fetch_live_candles(coin, tf, 250)
+            df = load_candles(coin, tf, prefer_db=True).tail(250) if prefer_offline else prefetched.get((coin, tf), self.fetch_live_candles(coin, tf, 250))
             if len(df) < 210:
                 continue
 
@@ -333,7 +355,7 @@ class IntelligentScanner:
 
             # Higher-timeframe (4h or 1d) trend context
             htf_tf = "4h" if tf in ("15m", "1h") else "1d"
-            htf_df = load_candles(coin, htf_tf, prefer_db=True).tail(60) if prefer_offline else self.fetch_live_candles(coin, htf_tf, 60)
+            htf_df = load_candles(coin, htf_tf, prefer_db=True).tail(60) if prefer_offline else prefetched.get((coin, htf_tf), self.fetch_live_candles(coin, htf_tf, 60))
             htf_trend = "NEUTRAL"
             if len(htf_df) >= 25:
                 htf_ind = compute_full_indicators(htf_df)
