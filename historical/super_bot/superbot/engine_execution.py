@@ -8,6 +8,7 @@ from typing import Dict, Any, List, Optional
 from superbot.settings import RISK_CONFIG, ACCOUNTING_CONFIG
 from superbot.db import get_raw_connection
 from superbot.accounting import compute_trade_costs, get_indian_fiscal_year
+from superbot.coindcx_client import CoinDCXFuturesClient, coindcx_pair_to_symbol, symbol_to_coindcx_pair
 
 
 class ExecutionManager:
@@ -18,9 +19,20 @@ class ExecutionManager:
     - Prevents duplicate positions & logs every state transition to MariaDB.
     """
 
-    def __init__(self):
+    def __init__(self, coindcx_client: Optional[CoinDCXFuturesClient] = None):
         self.mode = "PAPER" if (RISK_CONFIG.dry_run or not RISK_CONFIG.live_trading_explicit_approval) else "LIVE"
         self._lock = threading.RLock()
+        self.coindcx = coindcx_client or CoinDCXFuturesClient()
+
+    def set_mode(self, target_mode: str) -> str:
+        t = str(target_mode or "PAPER").upper().strip()
+        if t == "LIVE":
+            if not self.coindcx.is_configured:
+                raise RuntimeError("Cannot enable LIVE mode: COINDCX_API_KEY and COINDCX_API_SECRET are not set in .env.")
+            self.mode = "LIVE"
+        else:
+            self.mode = "PAPER"
+        return self.mode
 
     def _log_exec(self, coin: str, action: str, status: str, msg: str, details: dict, order_id: str = None):
         conn = get_raw_connection()
@@ -50,7 +62,7 @@ class ExecutionManager:
                            timeframe, side, margin_inr, leverage, qty, entry_price, current_price,
                            stop_loss, initial_stop_loss, take_profit, trailing_stop, be_trigger_r,
                            breakeven_locked, be_locked_at, stage3_locked, stage3_locked_at, peak_price,
-                           valley_price, unrealized_gross_inr, unrealized_net_inr, status, opened_at, updated_at
+                           valley_price, unrealized_gross_inr, unrealized_net_inr, status, exchange_order_id, opened_at, updated_at
                     FROM active_positions
                     WHERE mode=%s AND status='OPEN'
                     ORDER BY opened_at DESC
@@ -62,22 +74,51 @@ class ExecutionManager:
         finally:
             conn.close()
 
+    def get_wallet_summary(self) -> Dict[str, Any]:
+        if self.mode == "LIVE" and self.coindcx.is_configured:
+            try:
+                w = self.coindcx.get_futures_wallet_inr()
+                conn = get_raw_connection()
+                try:
+                    with conn.cursor() as cur:
+                        today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                        cur.execute("SELECT COALESCE(SUM(net_pnl_inr), 0), COALESCE(SUM(tds_withheld_inr), 0) FROM paper_trades WHERE is_simulated=0 AND DATE(exit_dt)=%s", (today_str,))
+                        daily_net, tds_held = cur.fetchone()
+                finally:
+                    conn.close()
+                avail = float(w.get("available_margin_inr", 0.0))
+                total = float(w.get("total_wallet_inr", avail))
+                return {
+                    "starting_capital_inr": 50000.0,
+                    "total_wallet_inr": round(total, 2),
+                    "locked_margin_inr": round(float(w.get("locked_margin_inr", 0.0)), 2),
+                    "available_margin_inr": round(avail, 2),
+                    "tds_withheld_inr": round(float(tds_held or 0.0), 2),
+                    "withdrawable_cash_inr": round(avail, 2),
+                    "daily_realized_pnl_inr": round(float(daily_net or 0.0), 2),
+                }
+            except Exception as e:
+                self._log_exec("WALLET", "SYNC", "WARN", f"CoinDCX wallet fetch fallback: {e}", {})
+        return self.get_paper_wallet_summary()
+
     def get_paper_wallet_summary(self) -> Dict[str, Any]:
         conn = get_raw_connection()
         try:
             with conn.cursor() as cur:
-                cur.execute("SELECT COALESCE(SUM(net_pnl_inr), 0), COALESCE(SUM(tds_withheld_inr), 0) FROM paper_trades")
+                sim_flag = 0 if self.mode == "LIVE" else 1
+                cur.execute("SELECT COALESCE(SUM(net_pnl_inr), 0), COALESCE(SUM(tds_withheld_inr), 0) FROM paper_trades WHERE is_simulated=%s", (sim_flag,))
                 realized_net, tds_held = cur.fetchone()
-                cur.execute("SELECT COALESCE(SUM(margin_inr), 0) FROM active_positions WHERE mode='PAPER' AND status='OPEN'")
+                cur.execute("SELECT COALESCE(SUM(margin_inr), 0) FROM active_positions WHERE mode=%s AND status='OPEN'", (self.mode,))
                 locked_margin = cur.fetchone()[0]
                 today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-                cur.execute("SELECT COALESCE(SUM(net_pnl_inr), 0) FROM paper_trades WHERE DATE(exit_dt)=%s", (today_str,))
+                cur.execute("SELECT COALESCE(SUM(net_pnl_inr), 0) FROM paper_trades WHERE is_simulated=%s AND DATE(exit_dt)=%s", (sim_flag, today_str))
                 daily_net = cur.fetchone()[0]
-            total_equity = RISK_CONFIG.paper_starting_capital_inr + float(realized_net)
+            base_cap = 50000.0 if self.mode == "LIVE" else RISK_CONFIG.paper_starting_capital_inr
+            total_equity = base_cap + float(realized_net)
             available_margin = max(0.0, total_equity - float(locked_margin))
             withdrawable = max(0.0, available_margin - float(tds_held))
             return {
-                "starting_capital_inr": RISK_CONFIG.paper_starting_capital_inr,
+                "starting_capital_inr": base_cap,
                 "total_wallet_inr": round(total_equity, 2),
                 "locked_margin_inr": round(float(locked_margin), 2),
                 "available_margin_inr": round(available_margin, 2),
@@ -89,8 +130,8 @@ class ExecutionManager:
             conn.close()
 
     def open_position(self, proposal: Dict[str, Any], sizing: Dict[str, Any]) -> Optional[str]:
-        if self.mode == "LIVE" and (RISK_CONFIG.dry_run or not RISK_CONFIG.live_trading_explicit_approval):
-            raise RuntimeError("Live execution attempted without explicit DRY_RUN=False and user approval.")
+        if self.mode == "LIVE" and not self.coindcx.is_configured:
+            raise RuntimeError("Live execution attempted without COINDCX_API_KEY/SECRET configured.")
 
         with self._lock:
             coin = proposal["coin_symbol"]
@@ -105,6 +146,28 @@ class ExecutionManager:
             sl_px = float(proposal["stop_loss"])
             init_sl_px = float(proposal.get("initial_stop_loss") or sl_px)
             be_trigger_r = float(proposal["be_trigger_r"]) if proposal.get("be_trigger_r") is not None else 1.0
+            tp_px = float(proposal["take_profit"])
+            exch_order_id = f"SIM_{pos_id}"
+            if self.mode == "LIVE":
+                resp = self.coindcx.place_market_order(
+                    symbol=coin,
+                    side=proposal["signal"],
+                    qty=float(sizing["qty"]),
+                    leverage=float(sizing["leverage"]),
+                    sl_price=sl_px,
+                    tp_price=tp_px,
+                )
+                if isinstance(resp, list) and resp:
+                    exch_order_id = str(resp[0].get("id") or pos_id)
+                elif isinstance(resp, dict):
+                    exch_order_id = str(resp.get("id") or resp.get("position_id") or pos_id)
+                try:
+                    pair = symbol_to_coindcx_pair(coin)
+                    dcx_pos = next((p for p in self.coindcx.get_active_positions() if str(p.get("pair", "")).upper() == pair), None)
+                    if dcx_pos and dcx_pos.get("id"):
+                        exch_order_id = str(dcx_pos["id"])
+                except Exception:
+                    pass
 
             conn = get_raw_connection()
             try:
@@ -124,15 +187,15 @@ class ExecutionManager:
                             proposal["strategy_id"], int(proposal.get("strategy_version", 1)),
                             proposal["timeframe"], proposal["signal"],
                             sizing["margin_inr"], sizing["leverage"], sizing["qty"],
-                            entry_px, entry_px, sl_px, init_sl_px, float(proposal["take_profit"]),
-                            be_trigger_r, entry_px, entry_px, f"SIM_{pos_id}", now_str, now_str,
+                            entry_px, entry_px, sl_px, init_sl_px, tp_px,
+                            be_trigger_r, entry_px, entry_px, exch_order_id, now_str, now_str,
                         ),
                     )
                 conn.commit()
             finally:
                 conn.close()
 
-            self._log_exec(coin, "OPEN", "FILLED_PAPER", f"Opened {proposal['signal']} {coin} @ {entry_px}", sizing, pos_id)
+            self._log_exec(coin, "OPEN", "FILLED_LIVE" if self.mode == "LIVE" else "FILLED_PAPER", f"Opened {proposal['signal']} {coin} @ {entry_px}", sizing, pos_id)
             return pos_id
 
     def _finalize_close_position(
@@ -172,9 +235,11 @@ class ExecutionManager:
                     conn.rollback()
                     return None
 
-                cur.execute("SELECT COALESCE(SUM(net_pnl_inr), 0) FROM paper_trades")
+                sim_flag = 0 if pos.get("mode", self.mode) == "LIVE" else 1
+                base_cap = 50000.0 if sim_flag == 0 else RISK_CONFIG.paper_starting_capital_inr
+                cur.execute("SELECT COALESCE(SUM(net_pnl_inr), 0) FROM paper_trades WHERE is_simulated=%s", (sim_flag,))
                 prev_net = float(cur.fetchone()[0])
-                wallet_after = round(RISK_CONFIG.paper_starting_capital_inr + prev_net + final_costs["cash_pnl_before_tax_inr"], 2)
+                wallet_after = round(base_cap + prev_net + final_costs["cash_pnl_before_tax_inr"], 2)
 
                 cur.execute(
                     """
@@ -184,7 +249,7 @@ class ExecutionManager:
                         mfe_pct, mae_pct, exit_reason, gross_pnl_inr, fee_inr, gst_inr, funding_inr,
                         slippage_inr, tds_withheld_inr, tax_estimate_inr, net_pnl_inr, wallet_after_inr,
                         entry_dt, exit_dt, is_simulated
-                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,%s,%s,%s,%s,1)
+                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,%s,%s,%s,%s,%s)
                     """,
                     (
                         coin, pos["trading_pair"], pos["strategy_id"], pos["strategy_version"],
@@ -193,24 +258,25 @@ class ExecutionManager:
                         exit_reason, final_costs["raw_gross_pnl_inr"], final_costs["fee_inr"],
                         final_costs["gst_inr"], final_costs["funding_inr"], final_costs["slippage_inr"],
                         final_costs["tds_withheld_inr"], final_costs["cash_pnl_before_tax_inr"],
-                        wallet_after, opened_dt.strftime("%Y-%m-%d %H:%M:%S"), now_str,
+                        wallet_after, opened_dt.strftime("%Y-%m-%d %H:%M:%S"), now_str, sim_flag,
                     ),
                 )
                 fy = get_indian_fiscal_year(now_dt)
+                trade_mode = pos.get("mode", self.mode)
                 cur.execute(
                     """
                     INSERT INTO fees_and_taxes (
                         mode, run_id, ref_trade_id, fiscal_year, event_dt, coin_symbol, side,
                         notional_inr, gross_pnl_inr, exchange_fee_inr, gst_inr, funding_inr,
                         slippage_inr, tds_credit_inr, tax_model, taxable_gain_inr, estimated_tax_inr, notes
-                    ) VALUES ('PAPER', NULL, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, %s)
+                    ) VALUES (%s, NULL, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, %s)
                     """,
                     (
-                        pos["position_id"], fy, now_str, coin, side, final_costs["notional_inr"],
+                        trade_mode, pos["position_id"], fy, now_str, coin, side, final_costs["notional_inr"],
                         final_costs["raw_gross_pnl_inr"], final_costs["fee_inr"], final_costs["gst_inr"],
                         final_costs["funding_inr"], final_costs["slippage_inr"], final_costs["tds_withheld_inr"],
                         ACCOUNTING_CONFIG.tax_model, max(0.0, final_costs["cash_pnl_before_tax_inr"]),
-                        f"Paper exit: {exit_reason}",
+                        f"{trade_mode} exit: {exit_reason}",
                     ),
                 )
             conn.commit()
@@ -233,16 +299,103 @@ class ExecutionManager:
         return closed_evt
 
     def close_position_manual(self, position_id: str) -> Optional[Dict[str, Any]]:
-        """Manually close an open paper position at its latest marked price."""
+        """Manually close an open paper or live position (cuts on CoinDCX too when LIVE)."""
         with self._lock:
             open_pos = self.get_open_positions()
             pos = next((p for p in open_pos if p["position_id"] == position_id), None)
             if not pos:
                 return None
+            if self.mode == "LIVE" and self.coindcx.is_configured and pos.get("exchange_order_id"):
+                try:
+                    self.coindcx.exit_position(str(pos["exchange_order_id"]))
+                except Exception as e:
+                    self._log_exec(pos["coin_symbol"], "CLOSE", "COINDCX_EXIT_ERR", f"CoinDCX exit failed: {e}", {}, position_id)
             now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
             opened_dt = pos["opened_at"] if isinstance(pos["opened_at"], datetime) else datetime.fromisoformat(str(pos["opened_at"]))
             hold_hrs = max(0.0, (now_dt - opened_dt).total_seconds() / 3600.0)
             return self._finalize_close_position(pos, float(pos["current_price"]), "MANUAL_CLOSE", now_dt, hold_hrs)
+
+    def sync_coindcx_positions(self, live_prices: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+        """
+        2-Way CoinDCX App <-> Website Position Sync (LIVE mode only):
+        - Manual open on CoinDCX app -> auto-import into active_positions (counts toward 5 slots).
+        - Manual close on CoinDCX app -> auto-close from active_positions and log to Live History.
+        """
+        if self.mode != "LIVE" or not self.coindcx.is_configured:
+            return {"imported": [], "closed": []}
+        imported: List[str] = []
+        closed_list: List[Dict[str, Any]] = []
+        live_prices = live_prices or {}
+        with self._lock:
+            dcx_open = self.coindcx.get_active_positions()
+            local_open = self.get_open_positions()
+            dcx_by_pair = {str(p.get("pair", "")).upper(): p for p in dcx_open if p.get("pair")}
+            local_by_pair = {str(p.get("trading_pair", "")).upper(): p for p in local_open}
+
+            now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
+            now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+
+            # 1. Import positions opened manually on CoinDCX app
+            for pair, dp in dcx_by_pair.items():
+                if pair in local_by_pair:
+                    continue
+                coin = coindcx_pair_to_symbol(pair)
+                raw_qty = float(dp.get("active_pos") or 0.0)
+                side = "LONG" if raw_qty > 0 else "SHORT"
+                qty = abs(raw_qty)
+                entry_px = float(dp.get("avg_price") or dp.get("mark_price") or live_prices.get(coin) or 0.0)
+                lev = float(dp.get("leverage") or 5.0)
+                margin_inr = float(dp.get("locked_margin") or ((qty * entry_px * 88.0) / max(1.0, lev)))
+                sl_px = float(dp.get("stop_loss_trigger") or (entry_px * (0.95 if side == "LONG" else 1.05)))
+                tp_px = float(dp.get("take_profit_trigger") or (entry_px * (1.10 if side == "LONG" else 0.90)))
+                dcx_id = str(dp.get("id") or f"DCX_{uuid.uuid4().hex[:8].upper()}")
+                pos_id = f"POS_{uuid.uuid4().hex[:10].upper()}"
+                conn = get_raw_connection()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            """
+                            INSERT INTO active_positions (
+                                position_id, mode, coin_symbol, trading_pair, strategy_id, strategy_version,
+                                timeframe, side, margin_inr, leverage, qty, entry_price, current_price,
+                                stop_loss, initial_stop_loss, take_profit, trailing_stop, be_trigger_r,
+                                breakeven_locked, peak_price, valley_price, unrealized_gross_inr,
+                                unrealized_net_inr, status, exchange_order_id, opened_at, updated_at
+                            ) VALUES (%s,'LIVE',%s,%s,'MANUAL_COINDCX',1,'4h',%s,%s,%s,%s,%s,%s,%s,%s,%s,NULL,1.0,0,%s,%s,0,0,'OPEN',%s,%s,%s)
+                            """,
+                            (
+                                pos_id, coin, pair, side, round(margin_inr, 2), lev, qty,
+                                entry_px, float(live_prices.get(coin) or entry_px),
+                                sl_px, sl_px, tp_px, entry_px, entry_px, dcx_id, now_str, now_str,
+                            ),
+                        )
+                    conn.commit()
+                finally:
+                    conn.close()
+                imported.append(coin)
+                self._log_exec(coin, "SYNC_IMPORT", "OPENED_MANUAL_APP", f"Imported manual CoinDCX {side} {coin} @ {entry_px}", {"dcx_id": dcx_id, "margin_inr": margin_inr, "leverage": lev}, pos_id)
+
+            # 2. Close local positions that were manually closed on CoinDCX app
+            for pair, lp in local_by_pair.items():
+                if pair in dcx_by_pair:
+                    continue
+                coin = lp["coin_symbol"]
+                exit_px = float(live_prices.get(coin) or lp["current_price"] or lp["entry_price"])
+                try:
+                    txns = self.coindcx.get_position_transactions(pair, limit=5)
+                    if txns and isinstance(txns[0], dict):
+                        px_cand = float(txns[0].get("price") or txns[0].get("avg_price") or 0.0)
+                        if px_cand > 0:
+                            exit_px = px_cand
+                except Exception:
+                    pass
+                opened_dt = lp["opened_at"] if isinstance(lp["opened_at"], datetime) else datetime.fromisoformat(str(lp["opened_at"]))
+                hold_hrs = max(0.0, (now_dt - opened_dt).total_seconds() / 3600.0)
+                closed_evt = self._finalize_close_position(lp, exit_px, "COINDCX_APP_CLOSED", now_dt, hold_hrs)
+                if closed_evt:
+                    closed_list.append(closed_evt)
+
+        return {"imported": imported, "closed": closed_list}
 
     @staticmethod
     def _dt_to_ms(dt_val: Any) -> int:
@@ -297,6 +450,7 @@ class ExecutionManager:
         live_prices: Dict[str, float],
         bar_history: Optional[Dict[str, List[Dict[str, float]]]] = None,
         now_dt: Optional[datetime] = None,
+        fresh_symbols: Optional[set] = None,
     ) -> List[Dict[str, Any]]:
         with self._lock:
             open_pos = self.get_open_positions()
@@ -310,6 +464,7 @@ class ExecutionManager:
 
             for pos in open_pos:
                 coin = pos["coin_symbol"]
+                has_fresh_tick = (coin in live_prices) and (fresh_symbols is None or coin in fresh_symbols)
                 cur_px = float(live_prices.get(coin) or pos["current_price"] or 0.0)
                 if cur_px <= 0:
                     continue
@@ -407,8 +562,8 @@ class ExecutionManager:
                     bar_end_dt = datetime.fromtimestamp(min(now_ms, bar_ts + bar_step_ms) / 1000.0, tz=timezone.utc).replace(tzinfo=None)
                     _apply_locks_for_price(fav_bar, bar_end_dt)
 
-                # Also evaluate real-time ticker price if no historical bar already exited
-                if exit_reason is None:
+                # Also evaluate real-time ticker price ONLY when a fresh live tick was received (never on stale/fallback prices)
+                if exit_reason is None and has_fresh_tick:
                     peak = max(peak, cur_px) if side == "LONG" else min(peak, cur_px)
                     valley = min(valley, cur_px) if side == "LONG" else max(valley, cur_px)
 
@@ -446,6 +601,17 @@ class ExecutionManager:
                         {"stop_loss": round(sl_px, 6), "stage3_locked_at": (s3_locked_dt or now_dt).strftime("%Y-%m-%d %H:%M:%S")},
                         pos["position_id"],
                     )
+                if self.mode == "LIVE" and self.coindcx.is_configured and pos.get("exchange_order_id"):
+                    if (be_locked and not was_be_locked) or (s3_locked and not was_s3_locked):
+                        try:
+                            self.coindcx.update_position_sl_tp(str(pos["exchange_order_id"]), pos["trading_pair"], sl_price=sl_px)
+                        except Exception as e:
+                            self._log_exec(coin, "UPDATE", "COINDCX_SL_WARN", f"CoinDCX SL update warn: {e}", {}, pos["position_id"])
+                    if exit_reason is not None:
+                        try:
+                            self.coindcx.exit_position(str(pos["exchange_order_id"]))
+                        except Exception as e:
+                            self._log_exec(coin, "CLOSE", "COINDCX_EXIT_WARN", f"CoinDCX exit warn: {e}", {}, pos["position_id"])
 
                 hold_hrs = max(0.0, (exit_dt - opened_dt).total_seconds() / 3600.0)
                 est = compute_trade_costs(

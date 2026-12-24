@@ -174,8 +174,22 @@
         </div>
       </div>
     </div>
+    <div class="card p-4 mb-4" style="border-color:rgba(16,185,129,0.45)">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="font-bold text-emerald-400">Live CoinDCX Trades (Jan 1+ Real INR History — Separate From Paper/Backtests)</h2>
+        <div class="flex gap-2">
+          <button onclick="syncCoinDCX()" class="px-3 py-1 rounded text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">Sync CoinDCX App</button>
+        </div>
+      </div>
+      <div class="scroll-tbl">
+        <table>
+          <thead><tr><th>Time</th><th>Coin</th><th>Side</th><th>Margin (16%)</th><th>Entry</th><th>Exit</th><th>Reason</th><th>Fees+GST</th><th>Net PnL</th></tr></thead>
+          <tbody id="tbl-live-trades"></tbody>
+        </table>
+      </div>
+    </div>
     <div class="card p-4">
-      <h2 class="font-bold text-white mb-2">Paper Trades & Execution Logs (Not Mixed With Backtests)</h2>
+      <h2 class="font-bold text-white mb-2">Paper Trades & Execution Logs (Not Mixed With Backtests or Live)</h2>
       <div class="scroll-tbl">
         <table>
           <thead><tr><th>Time</th><th>Coin</th><th>Side</th><th>Entry</th><th>Exit</th><th>Reason</th><th>Gross</th><th>Fees+GST</th><th>Net PnL</th></tr></thead>
@@ -1255,6 +1269,12 @@
       const sel = document.getElementById("sel-run-id");
       const prevVal = sel.value;
       const runLabel = (r) => {
+        if ((r.strategy_id || "").includes("9COIN_BTC_50K_COMP16_S5_15M")) {
+          return `⭐ Jan-1 Live Setup (15m-Verified): 9-Coin (+BTC) 12x • ₹50K 16% Comp (5 Slots, 20% Res) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if ((r.strategy_id || "").includes("WHALE15M")) {
+          return `🧪 TEST: Safe 3e + Anti-Whale 15m-Close SL (1.5×Hard | 1m/Live BE/TP40/TP) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
         if (r.run_id === "RUN_5210B9415243" || (r.strategy_id || "").includes("LOCK70_40")) {
           return `Safe 3e + Stage-3 Lock (Active Live | 70%→40% TP | DD 15.8%, 71.4% WR, PF 3.33) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
         }
@@ -2442,8 +2462,19 @@
       ).join("");
     }
 
+    async function syncCoinDCX() {
+      await fetch("/api/live/sync", {method:"POST"});
+      await loadPaper();
+      if (typeof loadOverview === "function") await loadOverview();
+    }
     async function loadPaper() {
-      const d = await (await fetch("/api/paper/trades")).json();
+      const [d, liveD] = await Promise.all([
+        fetch("/api/paper/trades").then(r => r.json()),
+        fetch("/api/live/trades").then(r => r.json()),
+      ]);
+      document.getElementById("tbl-live-trades").innerHTML = (liveD.trades || []).map(t =>
+        `<tr><td>${t.exit_dt}</td><td>${t.coin_symbol}</td><td>${t.side}</td><td>₹${fmt(t.margin_inr)} (${t.leverage}x)</td><td>${t.entry_price}</td><td>${t.exit_price}</td><td>${t.exit_reason}</td><td>₹${fmt(t.fee_inr+t.gst_inr)}</td><td class="${t.net_pnl_inr>=0?'text-green-400':'text-red-400'}">₹${fmt(t.net_pnl_inr)}</td></tr>`
+      ).join("") || `<tr><td colspan="9" class="text-gray-500 text-center">No real CoinDCX live trades yet (starts ${liveD.live_start_date || '2026-01-01'})</td></tr>`;
       document.getElementById("tbl-paper-trades").innerHTML = (d.trades || []).map(t =>
         `<tr><td>${t.exit_dt}</td><td>${t.coin_symbol}</td><td>${t.side}</td><td>${t.entry_price}</td><td>${t.exit_price}</td><td>${t.exit_reason}</td><td>₹${fmt(t.gross_pnl_inr)}</td><td>₹${fmt(t.fee_inr+t.gst_inr)}</td><td class="${t.net_pnl_inr>=0?'text-green-400':'text-red-400'}">₹${fmt(t.net_pnl_inr)}</td></tr>`
       ).join("") || `<tr><td colspan="9" class="text-gray-500 text-center">No closed paper trades yet</td></tr>`;

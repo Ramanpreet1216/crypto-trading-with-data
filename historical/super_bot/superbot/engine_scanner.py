@@ -64,17 +64,22 @@ class IntelligentScanner:
         return df
 
     def fetch_live_ticker_prices(self, symbols: List[str]) -> Dict[str, float]:
-        """Fetch real-time mark/last prices for active symbols from Binance Futures (fallback Spot)."""
+        """Fetch real-time Futures last prices for active symbols from Binance Futures."""
         wanted = {s.upper() for s in symbols if s}
         if not wanted:
             return {}
         prices: Dict[str, float] = {}
-        for url in (
-            "https://fapi.binance.com/fapi/v1/ticker/price",
-            "https://api.binance.com/api/v3/ticker/price",
-        ):
-            try:
-                r = requests.get(url, timeout=2.5)
+        url = "https://fapi.binance.com/fapi/v1/ticker/price"
+        try:
+            if len(wanted) == 1:
+                sym = next(iter(wanted))
+                r = self._http.get(url, params={"symbol": sym}, timeout=4.0)
+                if r.status_code == 200:
+                    item = r.json()
+                    if isinstance(item, dict) and item.get("price") is not None:
+                        prices[sym] = float(item["price"])
+            else:
+                r = self._http.get(url, timeout=5.0)
                 if r.status_code == 200:
                     data = r.json()
                     if isinstance(data, list):
@@ -82,10 +87,8 @@ class IntelligentScanner:
                             sym = str(item.get("symbol", "")).upper()
                             if sym in wanted and sym not in prices:
                                 prices[sym] = float(item["price"])
-                if len(prices) == len(wanted):
-                    break
-            except Exception:
-                continue
+        except Exception:
+            pass
         return prices
 
     def fetch_bars_since(self, symbol: str, since_ms: int, interval: str = "1m", max_pages: int = 5) -> List[Dict[str, float]]:

@@ -44,15 +44,15 @@ def _query_dicts(sql: str, params: tuple = ()) -> list:
 
 _TRADE_AGG_COLS = (
     "COUNT(*) AS trades, "
-    "SUM(CASE WHEN net_pnl_inr > 0 THEN 1 ELSE 0 END) AS wins, "
-    "SUM(CASE WHEN net_pnl_inr <= 0 THEN 1 ELSE 0 END) AS losses, "
+    "SUM(CASE WHEN exit_reason != 'BREAKEVEN_LOCK' AND net_pnl_inr > 0 THEN 1 ELSE 0 END) AS wins, "
+    "SUM(CASE WHEN exit_reason != 'BREAKEVEN_LOCK' AND net_pnl_inr <= 0 THEN 1 ELSE 0 END) AS losses, "
     "SUM(CASE WHEN side = 'LONG' THEN 1 ELSE 0 END) AS longs, "
     "SUM(CASE WHEN side = 'SHORT' THEN 1 ELSE 0 END) AS shorts, "
     "SUM(CASE WHEN exit_reason IN ('TP', 'TP_HIT') THEN 1 ELSE 0 END) AS tp_hits, "
     "SUM(CASE WHEN exit_reason IN ('SL', 'SL_HIT') THEN 1 ELSE 0 END) AS sl_hits, "
     "SUM(CASE WHEN exit_reason = 'BREAKEVEN_LOCK' THEN 1 ELSE 0 END) AS be_hits, "
     "SUM(CASE WHEN LEFT(exit_reason, 11) = 'PROFIT_LOCK' THEN 1 ELSE 0 END) AS lock_hits, "
-    "ROUND(100.0 * SUM(CASE WHEN net_pnl_inr > 0 THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 1) AS win_rate_pct, "
+    "ROUND(100.0 * SUM(CASE WHEN exit_reason != 'BREAKEVEN_LOCK' AND net_pnl_inr > 0 THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN exit_reason != 'BREAKEVEN_LOCK' THEN 1 ELSE 0 END), 0), 1) AS win_rate_pct, "
     "GROUP_CONCAT(DISTINCT REPLACE(coin_symbol, 'USDT', '') ORDER BY coin_symbol SEPARATOR ', ') AS unique_coins, "
     "ROUND(AVG((exit_ts - entry_ts) / 3600000.0), 2) AS avg_duration_hours, "
     "ROUND(AVG(CASE WHEN exit_reason IN ('TP', 'TP_HIT') THEN (exit_ts - entry_ts) / 3600000.0 END), 2) AS avg_tp_hours, "
@@ -188,9 +188,10 @@ def _get_or_sim_strategy(strategy_id: str, fixed_margin: float = 7500.0):
                 "tds_inr": 0.0, "net_pnl_inr": 0.0, "coins": set(),
             })
             b["trades"] += 1
-            b["wins"] += 1 if t_copy["net_pnl_inr"] > 0 else 0
-            b["losses"] += 1 if t_copy["net_pnl_inr"] <= 0 else 0
             er = (t_copy.get("exit_reason") or "").upper()
+            if "BREAKEVEN" not in er:
+                b["wins"] += 1 if t_copy["net_pnl_inr"] > 0 else 0
+                b["losses"] += 1 if t_copy["net_pnl_inr"] <= 0 else 0
             if "TP" in er:
                 b["tp_hits"] += 1
                 b["tp_hrs"].append(t_copy["duration_hours"])
@@ -211,7 +212,7 @@ def _get_or_sim_strategy(strategy_id: str, fixed_margin: float = 7500.0):
         out = []
         for k in sorted(b_dict.keys(), reverse=not sort_asc):
             b = dict(b_dict[k])
-            b["win_rate_pct"] = round(b["wins"] / max(1, b["trades"]) * 100.0, 1)
+            b["win_rate_pct"] = round(b["wins"] / max(1, b["wins"] + b["losses"]) * 100.0, 1) if (b["wins"] + b["losses"]) > 0 else 0.0
             b["avg_tp_hours"] = round(sum(b["tp_hrs"]) / len(b["tp_hrs"]), 1) if b["tp_hrs"] else None
             b["avg_sl_hours"] = round(sum(b["sl_hrs"]) / len(b["sl_hrs"]), 1) if b["sl_hrs"] else None
             b["unique_coins"] = ", ".join(sorted(b.pop("coins")))
@@ -408,9 +409,11 @@ def api_bot4_strategy_trades():
 @app.route("/api/overview")
 def api_overview():
     init_schema()
+    if superbot_app.execution.mode == "LIVE":
+        superbot_app.execution.sync_coindcx_positions()
     if superbot_app.execution.get_open_positions():
         superbot_app.refresh_open_positions_live(check_bars=True)
-    wallet = superbot_app.execution.get_paper_wallet_summary()
+    wallet = superbot_app.execution.get_wallet_summary()
     open_pos = superbot_app.execution.get_open_positions()
     top_runs = _query_dicts(
         "SELECT * FROM backtest_runs ORDER BY final_net_profit_inr DESC LIMIT 20"
@@ -423,7 +426,11 @@ def api_overview():
     return jsonify({
         "mode": superbot_app.execution.mode,
         "dry_run": RISK_CONFIG.dry_run,
-        "live_enabled": False,
+        "live_enabled": superbot_app.execution.mode == "LIVE",
+        "coindcx_configured": superbot_app.execution.coindcx.is_configured,
+        "live_start_date": RISK_CONFIG.live_start_date,
+        "compound_pct": RISK_CONFIG.compound_pct,
+        "reserve_pct": RISK_CONFIG.reserve_pct,
         "accounting": {
             "tax_model": ACCOUNTING_CONFIG.tax_model,
             "tds_rate_futures": ACCOUNTING_CONFIG.tds_rate_on_futures,
@@ -489,10 +496,43 @@ def api_paper_toggle():
 
 @app.route("/api/paper/trades")
 def api_paper_trades():
-    trades = _query_dicts("SELECT * FROM paper_trades ORDER BY trade_id DESC LIMIT 200")
+    trades = _query_dicts("SELECT * FROM paper_trades WHERE is_simulated=1 ORDER BY trade_id DESC LIMIT 200")
     risk_evts = _query_dicts("SELECT * FROM risk_events ORDER BY event_id DESC LIMIT 100")
-    exec_logs = _query_dicts("SELECT * FROM execution_logs ORDER BY log_id DESC LIMIT 100")
+    exec_logs = _query_dicts("SELECT * FROM execution_logs WHERE mode='PAPER' ORDER BY log_id DESC LIMIT 100")
     return jsonify({"trades": trades, "risk_events": risk_evts, "execution_logs": exec_logs})
+
+
+@app.route("/api/live/trades")
+def api_live_trades():
+    trades = _query_dicts(
+        "SELECT * FROM paper_trades WHERE is_simulated=0 AND exit_dt >= %s ORDER BY trade_id DESC LIMIT 200",
+        (f"{RISK_CONFIG.live_start_date} 00:00:00",),
+    )
+    exec_logs = _query_dicts("SELECT * FROM execution_logs WHERE mode='LIVE' ORDER BY log_id DESC LIMIT 100")
+    return jsonify({
+        "mode": superbot_app.execution.mode,
+        "coindcx_configured": superbot_app.execution.coindcx.is_configured,
+        "live_start_date": RISK_CONFIG.live_start_date,
+        "trades": trades,
+        "execution_logs": exec_logs,
+    })
+
+
+@app.route("/api/live/sync", methods=["POST"])
+def api_live_sync():
+    res = superbot_app.execution.sync_coindcx_positions()
+    return jsonify({"status": "OK", "mode": superbot_app.execution.mode, **res})
+
+
+@app.route("/api/live/mode", methods=["POST"])
+def api_live_mode():
+    body = request.get_json(silent=True) or {}
+    target = str(body.get("mode", "PAPER")).upper().strip()
+    try:
+        new_mode = superbot_app.execution.set_mode(target)
+        return jsonify({"status": "OK", "mode": new_mode, "coindcx_configured": superbot_app.execution.coindcx.is_configured})
+    except Exception as e:
+        return jsonify({"status": "ERROR", "message": str(e)}), 400
 
 
 @app.route("/api/paper/close", methods=["POST"])
@@ -599,15 +639,15 @@ def _trade_agg_cols(sim_margin: float = 0.0) -> str:
     f = f"({sim_margin:.6f} / NULLIF(margin_inr, 0))"
     return (
         "COUNT(*) AS trades, "
-        "SUM(CASE WHEN net_pnl_inr > 0 THEN 1 ELSE 0 END) AS wins, "
-        "SUM(CASE WHEN net_pnl_inr <= 0 THEN 1 ELSE 0 END) AS losses, "
+        "SUM(CASE WHEN exit_reason != 'BREAKEVEN_LOCK' AND net_pnl_inr > 0 THEN 1 ELSE 0 END) AS wins, "
+        "SUM(CASE WHEN exit_reason != 'BREAKEVEN_LOCK' AND net_pnl_inr <= 0 THEN 1 ELSE 0 END) AS losses, "
         "SUM(CASE WHEN side = 'LONG' THEN 1 ELSE 0 END) AS longs, "
         "SUM(CASE WHEN side = 'SHORT' THEN 1 ELSE 0 END) AS shorts, "
         "SUM(CASE WHEN exit_reason IN ('TP', 'TP_HIT') THEN 1 ELSE 0 END) AS tp_hits, "
         "SUM(CASE WHEN exit_reason IN ('SL', 'SL_HIT') THEN 1 ELSE 0 END) AS sl_hits, "
         "SUM(CASE WHEN exit_reason = 'BREAKEVEN_LOCK' THEN 1 ELSE 0 END) AS be_hits, "
         "SUM(CASE WHEN LEFT(exit_reason, 11) = 'PROFIT_LOCK' THEN 1 ELSE 0 END) AS lock_hits, "
-        "ROUND(100.0 * SUM(CASE WHEN net_pnl_inr > 0 THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 1) AS win_rate_pct, "
+        "ROUND(100.0 * SUM(CASE WHEN exit_reason != 'BREAKEVEN_LOCK' AND net_pnl_inr > 0 THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN exit_reason != 'BREAKEVEN_LOCK' THEN 1 ELSE 0 END), 0), 1) AS win_rate_pct, "
         "GROUP_CONCAT(DISTINCT REPLACE(coin_symbol, 'USDT', '') ORDER BY coin_symbol SEPARATOR ', ') AS unique_coins, "
         "ROUND(AVG((exit_ts - entry_ts) / 3600000.0), 2) AS avg_duration_hours, "
         "ROUND(AVG(CASE WHEN exit_reason IN ('TP', 'TP_HIT') THEN (exit_ts - entry_ts) / 3600000.0 END), 2) AS avg_tp_hours, "
@@ -698,8 +738,9 @@ def _simulate_compound_16_trades(run_id: str, start_cap: float, tax_mode: str = 
 def _agg_compound_bucket(trades: list, extra: dict = None) -> dict:
     """Aggregate a list of compounded trade dicts into period summary fields."""
     n = len(trades)
-    wins = sum(1 for t in trades if float(t.get("net_pnl_inr") or 0) > 0)
-    losses = n - wins
+    non_be = [t for t in trades if "BREAKEVEN" not in str(t.get("exit_reason") or "").upper()]
+    wins = sum(1 for t in non_be if float(t.get("net_pnl_inr") or 0) > 0)
+    losses = len(non_be) - wins
     tp_h = [float(t.get("duration_hours") or 0) for t in trades if str(t.get("exit_reason") or "") in ("TP", "TP_HIT")]
     sl_h = [float(t.get("duration_hours") or 0) for t in trades if str(t.get("exit_reason") or "") in ("SL", "SL_HIT")]
     d = {
@@ -712,7 +753,7 @@ def _agg_compound_bucket(trades: list, extra: dict = None) -> dict:
         "sl_hits": len(sl_h),
         "be_hits": sum(1 for t in trades if t.get("exit_reason") == "BREAKEVEN_LOCK"),
         "lock_hits": sum(1 for t in trades if str(t.get("exit_reason") or "").startswith("PROFIT_LOCK")),
-        "win_rate_pct": round(100.0 * wins / n, 1) if n > 0 else 0.0,
+        "win_rate_pct": round(100.0 * wins / (wins + losses), 1) if (wins + losses) > 0 else 0.0,
         "unique_coins": ", ".join(sorted({str(t.get("coin_symbol") or "").replace("USDT", "") for t in trades if t.get("coin_symbol")})),
         "avg_duration_hours": round(sum(float(t.get("duration_hours") or 0) for t in trades) / n, 2) if n > 0 else 0.0,
         "avg_tp_hours": round(sum(tp_h) / len(tp_h), 2) if tp_h else None,
@@ -807,7 +848,8 @@ def _build_period_totals(rows: list, agg_row: dict, start_cap: float, peak_info:
     tot["wins"] = tot_wins
     tot["losses"] = int(tot.get("losses") or 0)
     tot["trades"] = tot_trades
-    tot["win_rate_pct"] = round(100.0 * tot_wins / tot_trades, 1) if tot_trades > 0 else 0.0
+    tot_decided = tot_wins + tot["losses"]
+    tot["win_rate_pct"] = round(100.0 * tot_wins / tot_decided, 1) if tot_decided > 0 else 0.0
     tot["tax_inr"] = round(sum(float(r.get("tax_inr") or 0.0) for r in rows), 2)
     tot["est_tax_inr"] = tot["tax_inr"]
     tot["net_post_tax_inr"] = round(sum(float(r.get("net_post_tax_inr") or 0.0) for r in rows), 2)
@@ -868,8 +910,9 @@ def api_backtest_drilldown(run_id):
         y_agg = _agg_compound_bucket(comp_y) if comp_y else {}
         yearly_totals = _build_period_totals(yearly, y_agg, start_cap, {"peak_slots": 5, "peak_margin_inr": y_agg.get("max_margin_inr", 0.0)}, roi_key="annual_roi_pct")
         if run_row is not None:
-            c_tot = len(comp_y)
-            c_wins = sum(1 for t in comp_y if float(t.get("net_post_tax_inr") or 0) > 0)
+            c_non_be = [t for t in comp_y if "BREAKEVEN" not in str(t.get("exit_reason") or "").upper()]
+            c_tot = len(c_non_be)
+            c_wins = sum(1 for t in c_non_be if float(t.get("net_post_tax_inr") or 0) > 0)
             gp = sum(float(t["net_post_tax_inr"]) for t in comp_y if float(t["net_post_tax_inr"]) > 0)
             gl = sum(abs(float(t["net_post_tax_inr"])) for t in comp_y if float(t["net_post_tax_inr"]) <= 0)
             ce, cp, cdd = start_cap, start_cap, 0.0

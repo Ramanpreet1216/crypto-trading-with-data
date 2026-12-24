@@ -520,12 +520,14 @@ def _compute_summary_metrics(
 
     nets = np.array([t["net_pnl_inr"] for t in trades], dtype=np.float64)
     grosses = np.array([t["gross_pnl_inr"] for t in trades], dtype=np.float64)
-    wins_mask = nets > 0
-    losses_mask = nets < 0
+    is_be = np.array(["BREAKEVEN" in str(t.get("exit_reason", "")).upper() for t in trades], dtype=bool)
+    wins_mask = (nets > 0) & (~is_be)
+    losses_mask = (nets < 0) & (~is_be)
     wins = int(wins_mask.sum())
     losses = int(losses_mask.sum())
     breakevens = len(trades) - wins - losses
-    win_rate = (wins / len(trades)) * 100.0
+    decided = wins + losses
+    win_rate = (wins / decided) * 100.0 if decided > 0 else 0.0
 
     gross_profit = float(grosses[grosses > 0].sum())
     gross_loss = float(grosses[grosses < 0].sum())

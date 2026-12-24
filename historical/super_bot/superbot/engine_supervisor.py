@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Tuple
 
-from superbot.settings import RISK_CONFIG, ACCOUNTING_CONFIG, get_coindcx_safe_leverage
+from superbot.settings import RISK_CONFIG, ACCOUNTING_CONFIG, LIVE_10COIN_WHITELIST, get_coindcx_safe_leverage
 from superbot.db import get_raw_connection
 from superbot.accounting import compute_trade_costs
 
@@ -60,7 +60,7 @@ class IndependentSupervisor:
             with conn.cursor() as cur:
                 cur.execute("SELECT is_eligible, exclusion_reason FROM coins WHERE symbol=%s", (coin,))
                 c_row = cur.fetchone()
-                if not c_row or not c_row[0]:
+                if (not c_row or not c_row[0]) and not (mode == "LIVE" and coin in LIVE_10COIN_WHITELIST):
                     reason = c_row[1] if c_row else "Coin not in eligible registry"
                     msg = f"VETO: {coin} is blacklisted ({reason})."
                     self._log_risk_event(mode, "WARNING", coin, "VETO_BLACKLISTED_COIN", msg, {"reason": reason})
@@ -83,6 +83,9 @@ class IndependentSupervisor:
             return False, msg, {}
 
         # 2. Daily Loss Limit Check
+        if mode == "LIVE" and LIVE_10COIN_WHITELIST and coin not in LIVE_10COIN_WHITELIST:
+            return False, f"VETO: {coin} not in 9-coin (+BTC) live whitelist.", {}
+
         max_daily_loss = total_wallet_inr * RISK_CONFIG.max_daily_loss_pct
         if daily_realized_pnl_inr <= -max_daily_loss:
             msg = f"VETO: Daily loss limit reached (₹{daily_realized_pnl_inr:.2f} <= -₹{max_daily_loss:.2f})."
@@ -93,11 +96,13 @@ class IndependentSupervisor:
         if any(p["coin_symbol"] == coin for p in open_positions):
             return False, f"VETO: Already holding an active position in {coin}.", {}
 
-        if len(open_positions) >= RISK_CONFIG.max_open_positions:
-            return False, f"VETO: Max concurrent slots ({RISK_CONFIG.max_open_positions}) already occupied.", {}
+        max_slots = RISK_CONFIG.live_max_open_positions if mode == "LIVE" else RISK_CONFIG.max_open_positions
+        max_same_dir = RISK_CONFIG.live_max_same_direction if mode == "LIVE" else RISK_CONFIG.max_same_direction
+        if len(open_positions) >= max_slots:
+            return False, f"VETO: Max concurrent slots ({max_slots}) already occupied.", {}
 
         same_dir_count = sum(1 for p in open_positions if p["side"] == side)
-        if same_dir_count >= RISK_CONFIG.max_same_direction:
+        if same_dir_count >= max_same_dir:
             msg = f"VETO: Correlated exposure guard — already {same_dir_count} open {side} positions."
             self._log_risk_event(mode, "INFO", coin, "VETO_CORRELATION", msg, {"same_dir": same_dir_count})
             return False, msg, {}
@@ -143,16 +148,24 @@ class IndependentSupervisor:
         if rr < RISK_CONFIG.min_risk_reward:
             return False, f"VETO: R:R {rr:.2f} below minimum {RISK_CONFIG.min_risk_reward:.2f}.", {}
 
-        # 7. Strategy 12 Hard Cap (<=₹25,000 margin) & Real CoinDCX Per-Coin Safe Leverage Sizing
+        # 7. Strategy Sizing: 16% Compounding + 20% Reserve in LIVE mode, or Paper Fixed/Cap Sizing
         lev = get_coindcx_safe_leverage(coin, min(RISK_CONFIG.default_leverage, RISK_CONFIG.max_leverage_cap))
         deployed_margin = sum(float(p["margin_inr"]) for p in open_positions)
-        max_exposure = total_wallet_inr * RISK_CONFIG.max_portfolio_exposure_pct
-        hard_cap = min(25000.0, float(RISK_CONFIG.max_margin_cap_inr))
-        target_margin = min(
-            hard_cap,
-            max(min(hard_cap, RISK_CONFIG.base_margin_inr), round((total_wallet_inr / max(1, RISK_CONFIG.max_open_positions)) / 500.0) * 500.0),
-        )
-        margin_inr = round(min(25000.0, target_margin, max(0.0, max_exposure - deployed_margin), available_margin_inr), 2)
+        if mode == "LIVE" and RISK_CONFIG.compound_pct > 0.0:
+            min_reserve = total_wallet_inr * max(0.0, float(RISK_CONFIG.reserve_pct))
+            usable_wallet = max(0.0, total_wallet_inr - min_reserve)
+            target_margin = max(500.0, round((total_wallet_inr * float(RISK_CONFIG.compound_pct)) / 100.0) * 100.0)
+            max_by_usable = max(0.0, usable_wallet - deployed_margin)
+            max_by_avail = max(0.0, available_margin_inr - min_reserve)
+            margin_inr = round(min(target_margin, max_by_usable, max_by_avail), 2)
+        else:
+            max_exposure = total_wallet_inr * RISK_CONFIG.max_portfolio_exposure_pct
+            hard_cap = min(25000.0, float(RISK_CONFIG.max_margin_cap_inr))
+            target_margin = min(
+                hard_cap,
+                max(min(hard_cap, RISK_CONFIG.base_margin_inr), round((total_wallet_inr / max(1, RISK_CONFIG.max_open_positions)) / 500.0) * 500.0),
+            )
+            margin_inr = round(min(25000.0, target_margin, max(0.0, max_exposure - deployed_margin), available_margin_inr), 2)
 
         if margin_inr < 5000.0:
             return False, f"VETO: Available Strategy-9 margin (₹{margin_inr:.2f}) below ₹5,000 minimum.", {}

@@ -3,6 +3,7 @@ import json
 import threading
 import time
 from datetime import datetime, timezone
+from typing import Dict, Any
 import psutil
 
 from superbot.db import get_raw_connection
@@ -57,8 +58,9 @@ class UnifiedSuperBot:
             if not open_pos:
                 return []
             symbols = [p["coin_symbol"] for p in open_pos]
+            fresh_prices = self.scanner.fetch_live_ticker_prices(symbols)
             live_prices = dict(fallback_prices or {})
-            live_prices.update(self.scanner.fetch_live_ticker_prices(symbols))
+            live_prices.update(fresh_prices)
             now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
             bar_history = {}
             if check_bars:
@@ -80,7 +82,11 @@ class UnifiedSuperBot:
                     bars = self.scanner.fetch_bars_since(p["coin_symbol"], since_ms=since_ms, interval=interval)
                     if bars:
                         bar_history[p["coin_symbol"]] = bars
-            return self.execution.update_and_manage_positions(live_prices, bar_history=bar_history)
+            if self.execution.mode == "LIVE":
+                self.execution.sync_coindcx_positions(live_prices)
+            return self.execution.update_and_manage_positions(
+                live_prices, bar_history=bar_history, fresh_symbols=set(fresh_prices.keys())
+            )
 
     def run_single_cycle(self, prefer_offline: bool = False) -> dict:
         """Execute one full 4-engine cycle: Scan -> Manage Positions -> Supervise -> Execute -> Evolve."""
@@ -91,8 +97,10 @@ class UnifiedSuperBot:
             # Never feed stale offline historical candle prices into live open-position SL/TP/BE management
             closed_events = []
         else:
+            if self.execution.mode == "LIVE":
+                self.execution.sync_coindcx_positions(scan_prices)
             closed_events = self.refresh_open_positions_live(fallback_prices=scan_prices, check_bars=True)
-        wallet = self.execution.get_paper_wallet_summary()
+        wallet = self.execution.get_wallet_summary()
         open_pos = self.execution.get_open_positions()
 
         approved_list = []
@@ -121,7 +129,7 @@ class UnifiedSuperBot:
                 if pos_id:
                     approved_list.append({"coin": prop["coin_symbol"], "side": prop["signal"], "reason": reason, "position_id": pos_id})
                     open_pos = self.execution.get_open_positions()
-                    wallet = self.execution.get_paper_wallet_summary()
+                    wallet = self.execution.get_wallet_summary()
             else:
                 vetoed_list.append({"coin": prop["coin_symbol"], "side": prop["signal"], "reason": reason})
 

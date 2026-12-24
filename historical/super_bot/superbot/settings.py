@@ -1,6 +1,29 @@
 """Portable configuration for Super Bot inside data/historical/super_bot."""
 import os
 from dataclasses import dataclass
+
+
+def _load_dotenv() -> None:
+    """Load key=value pairs from super_bot/.env into os.environ if not already set."""
+    env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+    if not os.path.exists(env_path):
+        return
+    try:
+        with open(env_path, "r", encoding="utf-8") as fp:
+            for raw in fp:
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                if k and k not in os.environ:
+                    os.environ[k] = v
+    except Exception:
+        pass
+
+
+_load_dotenv()
 from dotenv import load_dotenv
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -58,7 +81,7 @@ class AccountingConfig:
 @dataclass(frozen=True)
 class RiskConfig:
     dry_run: bool = os.getenv("DRY_RUN", "True").strip().lower() in ("1", "true", "yes")
-    live_trading_explicit_approval: bool = False
+    live_trading_explicit_approval: bool = os.getenv("LIVE_TRADING_APPROVED", "False").strip().lower() in ("1", "true", "yes")
     max_open_positions: int = int(os.getenv("MAX_OPEN_POSITIONS", "4"))
     max_same_direction: int = int(os.getenv("MAX_SAME_DIRECTION", "4"))
     max_entries_per_cycle: int = int(os.getenv("MAX_ENTRIES_PER_CYCLE", "2"))
@@ -69,6 +92,11 @@ class RiskConfig:
     paper_starting_capital_inr: float = float(os.getenv("PAPER_STARTING_CAPITAL_INR", "80000.0"))
     base_margin_inr: float = float(os.getenv("BASE_MARGIN_INR", "25000.0"))
     max_margin_cap_inr: float = float(os.getenv("MAX_MARGIN_CAP_INR", "25000.0"))
+    live_max_open_positions: int = int(os.getenv("LIVE_MAX_OPEN_POSITIONS", "5"))
+    live_max_same_direction: int = int(os.getenv("LIVE_MAX_SAME_DIRECTION", "5"))
+    compound_pct: float = float(os.getenv("COMPOUND_PCT", "0.16"))
+    reserve_pct: float = float(os.getenv("RESERVE_PCT", "0.20"))
+    live_start_date: str = os.getenv("LIVE_START_DATE", "2026-01-01").strip()
     sl_cap_pct: float = float(os.getenv("SL_CAP_PCT", "0.06"))
     rr_boost: float = float(os.getenv("RR_BOOST", "1.45"))
     adx_max_cap: float = float(os.getenv("ADX_MAX_CAP", "32.5"))
@@ -83,6 +111,18 @@ class RiskConfig:
 DB_CONFIG = DatabaseConfig()
 ACCOUNTING_CONFIG = AccountingConfig()
 RISK_CONFIG = RiskConfig()
+
+COINDCX_API_KEY = os.getenv("COINDCX_API_KEY", "").strip()
+COINDCX_API_SECRET = os.getenv("COINDCX_API_SECRET", "").strip()
+
+LIVE_10COIN_WHITELIST = tuple(
+    s.strip().upper()
+    for s in os.getenv(
+        "LIVE_COIN_WHITELIST",
+        "BTCUSDT,ETHUSDT,SOLUSDT,TAOUSDT,ADAUSDT,DOGEUSDT,AAVEUSDT,FETUSDT,LTCUSDT",
+    ).split(",")
+    if s.strip()
+)
 
 # Verified live via CoinDCX Derivatives Instrument API (INR Futures).
 # SOL/TAO cap at 5x and AAVE/DOGE/FET/ADA cap at 10x; ETH/BTC/UNI allow 20x and LTC allows 25x.

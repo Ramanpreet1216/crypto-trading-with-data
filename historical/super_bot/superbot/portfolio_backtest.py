@@ -83,68 +83,178 @@ def _try_bar_exit(
     atr_v: float = 0.0,
     acct_cfg: AccountingConfig = ACCOUNTING_CONFIG,
     tax_per_trade_115bbh: bool = False,
+    ltf_15m_bars: List[Tuple[int, float, float, float]] = None,
+    anti_whale_15m_sl: bool = False,
 ) -> Tuple[bool, float, float, float, float]:
     """Check SL/TP intra-bar (SL conservatively prioritized on ambiguity), then update causal BE/trailing."""
     pos = open_positions[sym]
     side = pos["side"]
-    if side == "LONG":
-        if hi > pos["mfe_px"]:
-            pos["mfe_px"] = hi
-        if lo < pos["mae_px"]:
-            pos["mae_px"] = lo
-        hit_sl = lo <= pos["sl_px"]
-        hit_tp = hi >= pos["tp_px"]
-    else:
-        if lo < pos["mfe_px"]:
-            pos["mfe_px"] = lo
-        if hi > pos["mae_px"]:
-            pos["mae_px"] = hi
-        hit_sl = hi >= pos["sl_px"]
-        hit_tp = lo <= pos["tp_px"]
 
-    if not hit_sl and not hit_tp:
+    if anti_whale_15m_sl and ltf_15m_bars:
         be_r = float(pos.get("be_trigger_r", 0.0))
         tr_m = float(pos.get("trail_atr_mult", 0.0))
         s3_trig = float(pos.get("stage3_tp_trig", 0.0))
         s3_lock = float(pos.get("stage3_tp_lock", 0.0))
         rd = float(pos.get("risk_dist", 0.0))
         tp_dist = abs(float(pos["tp_px"]) - float(pos["entry_px"]))
-        if rd > 0 and (be_r > 0 or tr_m > 0 or (s3_trig > 0 and s3_lock > 0)):
+        hard_sl = (pos["entry_px"] - rd * 1.50) if side == "LONG" else (pos["entry_px"] + rd * 1.50)
+
+        hit_sl = False
+        hit_tp = False
+        is_amb = False
+        exit_px = pos["sl_px"]
+        exit_reason = "SL_HIT"
+
+        for _, b_hi, b_lo, b_cl in ltf_15m_bars:
             if side == "LONG":
+                if b_hi > pos["mfe_px"]:
+                    pos["mfe_px"] = b_hi
+                if b_lo < pos["mae_px"]:
+                    pos["mae_px"] = b_lo
+                if not pos.get("be_active"):
+                    hit_hard = b_lo <= hard_sl
+                    hit_tp_b = b_hi >= pos["tp_px"]
+                    hit_close_sl = b_cl <= pos["sl_px"]
+                    if hit_hard:
+                        hit_sl = True
+                        exit_px = hard_sl
+                        exit_reason = "SL_HIT"
+                        is_amb = hit_tp_b
+                        break
+                    if hit_tp_b:
+                        hit_tp = True
+                        exit_px = pos["tp_px"]
+                        exit_reason = "TP_HIT"
+                        break
+                    if hit_close_sl:
+                        hit_sl = True
+                        exit_px = b_cl
+                        exit_reason = "SL_HIT"
+                        break
+                else:
+                    hit_sl_b = b_lo <= pos["sl_px"]
+                    hit_tp_b = b_hi >= pos["tp_px"]
+                    if hit_sl_b or hit_tp_b:
+                        hit_sl = hit_sl_b
+                        hit_tp = hit_tp_b
+                        is_amb = hit_sl_b and hit_tp_b
+                        exit_px = pos["sl_px"] if hit_sl_b else pos["tp_px"]
+                        exit_reason = ("PROFIT_LOCK_40" if pos.get("s3_active") else "BREAKEVEN_LOCK") if hit_sl_b else "TP_HIT"
+                        break
                 fav_max = pos["mfe_px"] - pos["entry_px"]
-                if be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
+                if rd > 0 and be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
                     pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + rd * 0.10)
                     pos["be_active"] = True
-                if s3_trig > 0 and s3_lock > 0 and tp_dist > 0 and not pos.get("s3_active") and fav_max >= tp_dist * s3_trig:
+                if rd > 0 and s3_trig > 0 and s3_lock > 0 and tp_dist > 0 and not pos.get("s3_active") and fav_max >= tp_dist * s3_trig:
                     pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + tp_dist * s3_lock)
                     pos["be_active"] = True
                     pos["s3_active"] = True
-                if tr_m > 0 and cl > 0 and not np.isnan(atr_v):
-                    cand = cl - atr_v * tr_m
-                    if cand > pos["sl_px"]:
-                        pos["sl_px"] = cand
-                        if pos["sl_px"] > pos["entry_px"]:
-                            pos["be_active"] = True
             else:
+                if b_lo < pos["mfe_px"]:
+                    pos["mfe_px"] = b_lo
+                if b_hi > pos["mae_px"]:
+                    pos["mae_px"] = b_hi
+                if not pos.get("be_active"):
+                    hit_hard = b_hi >= hard_sl
+                    hit_tp_b = b_lo <= pos["tp_px"]
+                    hit_close_sl = b_cl >= pos["sl_px"]
+                    if hit_hard:
+                        hit_sl = True
+                        exit_px = hard_sl
+                        exit_reason = "SL_HIT"
+                        is_amb = hit_tp_b
+                        break
+                    if hit_tp_b:
+                        hit_tp = True
+                        exit_px = pos["tp_px"]
+                        exit_reason = "TP_HIT"
+                        break
+                    if hit_close_sl:
+                        hit_sl = True
+                        exit_px = b_cl
+                        exit_reason = "SL_HIT"
+                        break
+                else:
+                    hit_sl_b = b_hi >= pos["sl_px"]
+                    hit_tp_b = b_lo <= pos["tp_px"]
+                    if hit_sl_b or hit_tp_b:
+                        hit_sl = hit_sl_b
+                        hit_tp = hit_tp_b
+                        is_amb = hit_sl_b and hit_tp_b
+                        exit_px = pos["sl_px"] if hit_sl_b else pos["tp_px"]
+                        exit_reason = ("PROFIT_LOCK_40" if pos.get("s3_active") else "BREAKEVEN_LOCK") if hit_sl_b else "TP_HIT"
+                        break
                 fav_max = pos["entry_px"] - pos["mfe_px"]
-                if be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
+                if rd > 0 and be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
                     pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - rd * 0.10)
                     pos["be_active"] = True
-                if s3_trig > 0 and s3_lock > 0 and tp_dist > 0 and not pos.get("s3_active") and fav_max >= tp_dist * s3_trig:
+                if rd > 0 and s3_trig > 0 and s3_lock > 0 and tp_dist > 0 and not pos.get("s3_active") and fav_max >= tp_dist * s3_trig:
                     pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - tp_dist * s3_lock)
                     pos["be_active"] = True
                     pos["s3_active"] = True
-                if tr_m > 0 and cl > 0 and not np.isnan(atr_v):
-                    cand = cl + atr_v * tr_m
-                    if cand < pos["sl_px"]:
-                        pos["sl_px"] = cand
-                        if pos["sl_px"] < pos["entry_px"]:
-                            pos["be_active"] = True
-        return False, wallet, peak_wallet, max_dd_inr, max_dd_pct
 
-    is_amb = hit_sl and hit_tp
-    exit_px = pos["sl_px"] if hit_sl else pos["tp_px"]
-    exit_reason = ("PROFIT_LOCK_40" if pos.get("s3_active") else ("BREAKEVEN_LOCK" if pos.get("be_active") else "SL_HIT")) if hit_sl else "TP_HIT"
+        if not hit_sl and not hit_tp:
+            return False, wallet, peak_wallet, max_dd_inr, max_dd_pct
+        # Fall through to shared trade close accounting below using exit_px, exit_reason, is_amb
+    else:
+        if side == "LONG":
+            if hi > pos["mfe_px"]:
+                pos["mfe_px"] = hi
+            if lo < pos["mae_px"]:
+                pos["mae_px"] = lo
+            hit_sl = lo <= pos["sl_px"]
+            hit_tp = hi >= pos["tp_px"]
+        else:
+            if lo < pos["mfe_px"]:
+                pos["mfe_px"] = lo
+            if hi > pos["mae_px"]:
+                pos["mae_px"] = hi
+            hit_sl = hi >= pos["sl_px"]
+            hit_tp = lo <= pos["tp_px"]
+
+        if not hit_sl and not hit_tp:
+            be_r = float(pos.get("be_trigger_r", 0.0))
+            tr_m = float(pos.get("trail_atr_mult", 0.0))
+            s3_trig = float(pos.get("stage3_tp_trig", 0.0))
+            s3_lock = float(pos.get("stage3_tp_lock", 0.0))
+            rd = float(pos.get("risk_dist", 0.0))
+            tp_dist = abs(float(pos["tp_px"]) - float(pos["entry_px"]))
+            if rd > 0 and (be_r > 0 or tr_m > 0 or (s3_trig > 0 and s3_lock > 0)):
+                if side == "LONG":
+                    fav_max = pos["mfe_px"] - pos["entry_px"]
+                    if be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
+                        pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + rd * 0.10)
+                        pos["be_active"] = True
+                    if s3_trig > 0 and s3_lock > 0 and tp_dist > 0 and not pos.get("s3_active") and fav_max >= tp_dist * s3_trig:
+                        pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + tp_dist * s3_lock)
+                        pos["be_active"] = True
+                        pos["s3_active"] = True
+                    if tr_m > 0 and cl > 0 and not np.isnan(atr_v):
+                        cand = cl - atr_v * tr_m
+                        if cand > pos["sl_px"]:
+                            pos["sl_px"] = cand
+                            if pos["sl_px"] > pos["entry_px"]:
+                                pos["be_active"] = True
+                else:
+                    fav_max = pos["entry_px"] - pos["mfe_px"]
+                    if be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
+                        pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - rd * 0.10)
+                        pos["be_active"] = True
+                    if s3_trig > 0 and s3_lock > 0 and tp_dist > 0 and not pos.get("s3_active") and fav_max >= tp_dist * s3_trig:
+                        pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - tp_dist * s3_lock)
+                        pos["be_active"] = True
+                        pos["s3_active"] = True
+                    if tr_m > 0 and cl > 0 and not np.isnan(atr_v):
+                        cand = cl + atr_v * tr_m
+                        if cand < pos["sl_px"]:
+                            pos["sl_px"] = cand
+                            if pos["sl_px"] < pos["entry_px"]:
+                                pos["be_active"] = True
+            return False, wallet, peak_wallet, max_dd_inr, max_dd_pct
+
+        is_amb = hit_sl and hit_tp
+        exit_px = pos["sl_px"] if hit_sl else pos["tp_px"]
+        exit_reason = ("PROFIT_LOCK_40" if pos.get("s3_active") else ("BREAKEVEN_LOCK" if pos.get("be_active") else "SL_HIT")) if hit_sl else "TP_HIT"
 
     hold_hrs = max(0.0, (ts - pos["entry_ts"]) / 3_600_000.0)
     costs = compute_trade_costs(
@@ -897,6 +1007,7 @@ def run_super_30k_115bbh_portfolio(
     compound_pct: float = 0.0,
     reserve_pct: float = 0.0,
     extra_coin_candidates: Dict[str, List[Dict[str, Any]]] = None,
+    anti_whale_15m_sl: bool = False,
     persist_run: bool = True,
     strategy_id_tag: str = "PORTFOLIO_SUPER_30K_115BBH_V1",
     run_label_str: str = "Strategy 7: Super ₹30K Sec 115BBH (Strict ₹7,500 × 10x × 3 Slots | Anti-Cluster + BTC 1h+4h)",
@@ -1004,6 +1115,21 @@ def run_super_30k_115bbh_portfolio(
                 }
             streams[sym]["cands"].extend(cand_list)
 
+    if anti_whale_15m_sl:
+        step_ms = 14_400_000 if base_timeframe == "4h" else 3_600_000
+        for sym, st in streams.items():
+            df15 = load_candles(sym, "15m", prefer_db=False)
+            lmap: Dict[int, List[Tuple[int, float, float, float]]] = {}
+            if not df15.empty:
+                ts_15 = df15["timestamp"].to_numpy(dtype=np.int64)
+                hi_15 = df15["high"].to_numpy(dtype=np.float64)
+                lo_15 = df15["low"].to_numpy(dtype=np.float64)
+                cl_15 = df15["close"].to_numpy(dtype=np.float64)
+                for b_t, b_h, b_l, b_c in zip(ts_15, hi_15, lo_15, cl_15):
+                    bucket = int(b_t - (b_t % step_ms))
+                    lmap.setdefault(bucket, []).append((int(b_t), float(b_h), float(b_l), float(b_c)))
+            st["ltf_15m_map"] = lmap
+
     timeline = sorted(all_ts)
     wallet = float(starting_wallet)
     peak_wallet = wallet
@@ -1025,6 +1151,8 @@ def run_super_30k_115bbh_portfolio(
                 open_positions, last_exit_ts, trades, wallet, peak_wallet, max_dd_inr, max_dd_pct,
                 cl=float(a["close"][idx]), atr_v=float(a["atr"][idx]),
                 acct_cfg=vda_cfg, tax_per_trade_115bbh=True,
+                ltf_15m_bars=st.get("ltf_15m_map", {}).get(ts) if anti_whale_15m_sl else None,
+                anti_whale_15m_sl=anti_whale_15m_sl,
             )
             if closed:
                 min_eff_wallet = min(min_eff_wallet, trades[-1]["wallet_after"])
@@ -1135,6 +1263,8 @@ def run_super_30k_115bbh_portfolio(
                 open_positions, last_exit_ts, trades, wallet, peak_wallet, max_dd_inr, max_dd_pct,
                 cl=float(a["close"][idx]), atr_v=float(a["atr"][idx]),
                 acct_cfg=vda_cfg, tax_per_trade_115bbh=True,
+                ltf_15m_bars=st.get("ltf_15m_map", {}).get(ts) if anti_whale_15m_sl else None,
+                anti_whale_15m_sl=anti_whale_15m_sl,
             )
             if closed:
                 min_eff_wallet = min(min_eff_wallet, trades[-1]["wallet_after"])
