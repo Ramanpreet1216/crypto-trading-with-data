@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Tuple
 
-from superbot.settings import RISK_CONFIG, ACCOUNTING_CONFIG, LIVE_10COIN_WHITELIST, get_coindcx_safe_leverage, get_live_max_leverage_cap
+from superbot.settings import RISK_CONFIG, ACCOUNTING_CONFIG, LIVE_10COIN_WHITELIST, get_coindcx_safe_leverage, get_live_max_leverage_cap, get_live_tiered_leverage
 from superbot.db import get_raw_connection
 from superbot.accounting import compute_trade_costs
 
@@ -173,6 +173,9 @@ class IndependentSupervisor:
 
         if margin_inr < 3000.0:
             return False, f"VETO: Available Strategy-9 margin (₹{margin_inr:.2f}) below ₹3,000 minimum.", {}
+
+        if mode == "LIVE":
+            lev = get_live_tiered_leverage(coin, margin_inr, lev_cap)
 
         # Check expected net profit at TP after fees, GST & slippage
         tp_costs = compute_trade_costs(

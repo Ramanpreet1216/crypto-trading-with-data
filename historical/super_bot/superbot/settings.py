@@ -152,6 +152,26 @@ def get_coindcx_safe_leverage(symbol: str, requested_lev: float) -> float:
     return float(min(float(requested_lev), float(coin_cap)))
 
 
+def get_live_tiered_leverage(symbol: str, margin_inr: float, requested_lev: float) -> float:
+    """
+    Live tiered leverage schedule for SOL/TAO by per-trade margin:
+    - margin < ₹50,000         -> up to 9x
+    - ₹50,000 <= margin < ₹1L  -> up to 7x
+    - margin >= ₹1,00,000      -> up to 5x
+    Other coins use standard CoinDCX safe per-coin cap.
+    """
+    sym = str(symbol or "").upper()
+    if sym in ("SOLUSDT", "TAOUSDT"):
+        if margin_inr < 50000.0:
+            tier_cap = 9.0
+        elif margin_inr < 100000.0:
+            tier_cap = 7.0
+        else:
+            tier_cap = 5.0
+        return float(min(float(requested_lev), tier_cap))
+    return get_coindcx_safe_leverage(sym, requested_lev)
+
+
 # Per-coin minimum SL cushion to prevent fake-wick stop-outs on spiky pairs (e.g. SOLUSDT 4.5%)
 COIN_MIN_SL_PCT = {
     "SOLUSDT": float(os.getenv("SOL_MIN_SL_PCT", "0.045")),
