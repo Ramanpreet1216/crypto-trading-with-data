@@ -216,13 +216,22 @@ class CoinDCXFuturesClient:
             {"id": str(exchange_position_id)},
         )
 
-    def get_position_transactions(self, pair: str, limit: int = 20) -> List[Dict[str, Any]]:
-        """Fetch recent Futures transactions/orders for a pair to resolve manual app close price & PnL."""
-        try:
-            data = self._signed_post(
-                "/exchange/v1/derivatives/futures/positions/transactions",
-                {"pair": symbol_to_coindcx_pair(pair), "page": "1", "size": str(limit)},
-            )
-            return data if isinstance(data, list) else data.get("transactions", []) if isinstance(data, dict) else []
-        except Exception:
-            return []
+    def get_position_transactions(self, pair: str, limit: int = 20, exit_side: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Fetch recent filled Futures orders for a pair to resolve exact CoinDCX close price & order_type."""
+        pair_norm = symbol_to_coindcx_pair(pair)
+        sides = [exit_side.lower()] if exit_side else ["buy", "sell"]
+        matched: List[Dict[str, Any]] = []
+        for s in sides:
+            try:
+                data = self._signed_post(
+                    "/exchange/v1/derivatives/futures/orders",
+                    {"status": "filled", "side": s, "page": "1", "size": str(limit), "margin_currency_short_name": ["INR"]},
+                )
+                rows = data if isinstance(data, list) else data.get("orders", []) if isinstance(data, dict) else []
+                for o in rows:
+                    if str(o.get("pair", "")).upper() == pair_norm:
+                        matched.append(o)
+            except Exception:
+                pass
+        matched.sort(key=lambda x: int(x.get("updated_at") or x.get("created_at") or 0), reverse=True)
+        return matched[:limit]

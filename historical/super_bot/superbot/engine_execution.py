@@ -413,17 +413,29 @@ class ExecutionManager:
                     continue
                 coin = lp["coin_symbol"]
                 exit_px = float(live_prices.get(coin) or lp["current_price"] or lp["entry_price"])
+                exit_reason = "COINDCX_APP_CLOSED"
+                exit_side = "buy" if str(lp.get("side", "")).upper() == "SHORT" else "sell"
                 try:
-                    txns = self.coindcx.get_position_transactions(pair, limit=5)
+                    txns = self.coindcx.get_position_transactions(pair, limit=10, exit_side=exit_side)
                     if txns and isinstance(txns[0], dict):
-                        px_cand = float(txns[0].get("price") or txns[0].get("avg_price") or 0.0)
+                        px_cand = float(txns[0].get("avg_price") or txns[0].get("price") or 0.0)
                         if px_cand > 0:
                             exit_px = px_cand
+                        otype = str(txns[0].get("order_type") or "").lower()
+                        if "take_profit" in otype:
+                            exit_reason = "TP_HIT"
+                        elif "stop" in otype:
+                            if bool(lp.get("stage3_locked")):
+                                exit_reason = "PROFIT_LOCK_40"
+                            elif bool(lp.get("breakeven_locked")):
+                                exit_reason = "BREAKEVEN_LOCK"
+                            else:
+                                exit_reason = "SL_HIT"
                 except Exception:
                     pass
                 opened_dt = lp["opened_at"] if isinstance(lp["opened_at"], datetime) else datetime.fromisoformat(str(lp["opened_at"]))
                 hold_hrs = max(0.0, (now_dt - opened_dt).total_seconds() / 3600.0)
-                closed_evt = self._finalize_close_position(lp, exit_px, "COINDCX_APP_CLOSED", now_dt, hold_hrs)
+                closed_evt = self._finalize_close_position(lp, exit_px, exit_reason, now_dt, hold_hrs)
                 if closed_evt:
                     closed_list.append(closed_evt)
 
