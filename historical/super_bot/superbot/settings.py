@@ -87,15 +87,16 @@ class RiskConfig:
     max_entries_per_cycle: int = int(os.getenv("MAX_ENTRIES_PER_CYCLE", "2"))
     max_portfolio_exposure_pct: float = float(os.getenv("MAX_EXPOSURE_PCT", "1.0"))
     max_daily_loss_pct: float = float(os.getenv("MAX_DAILY_LOSS_PCT", "0.30"))
-    default_leverage: float = float(os.getenv("DEFAULT_LEVERAGE", "12.0"))
-    max_leverage_cap: float = float(os.getenv("MAX_LEVERAGE_CAP", "12.0"))
+    default_leverage: float = float(os.getenv("DEFAULT_LEVERAGE", "10.0"))
+    max_leverage_cap: float = float(os.getenv("MAX_LEVERAGE_CAP", "10.0"))
     paper_starting_capital_inr: float = float(os.getenv("PAPER_STARTING_CAPITAL_INR", "80000.0"))
     base_margin_inr: float = float(os.getenv("BASE_MARGIN_INR", "25000.0"))
     max_margin_cap_inr: float = float(os.getenv("MAX_MARGIN_CAP_INR", "25000.0"))
-    live_max_open_positions: int = int(os.getenv("LIVE_MAX_OPEN_POSITIONS", "5"))
-    live_max_same_direction: int = int(os.getenv("LIVE_MAX_SAME_DIRECTION", "5"))
-    compound_pct: float = float(os.getenv("COMPOUND_PCT", "0.16"))
-    reserve_pct: float = float(os.getenv("RESERVE_PCT", "0.20"))
+    live_max_open_positions: int = int(os.getenv("LIVE_MAX_OPEN_POSITIONS", "3"))
+    live_max_same_direction: int = int(os.getenv("LIVE_MAX_SAME_DIRECTION", "3"))
+    live_max_leverage_cap: float = float(os.getenv("LIVE_MAX_LEVERAGE_CAP", "10.0"))
+    compound_pct: float = float(os.getenv("COMPOUND_PCT", "0.20"))
+    reserve_pct: float = float(os.getenv("RESERVE_PCT", "0.40"))
     live_start_date: str = os.getenv("LIVE_START_DATE", "2026-01-01").strip()
     sl_cap_pct: float = float(os.getenv("SL_CAP_PCT", "0.06"))
     rr_boost: float = float(os.getenv("RR_BOOST", "1.45"))
@@ -123,6 +124,11 @@ LIVE_10COIN_WHITELIST = tuple(
     ).split(",")
     if s.strip()
 )
+
+def get_live_max_leverage_cap() -> float:
+    """Return dynamic live max leverage cap (allows auto-switch from 10x to 12x on clear macro trend)."""
+    return float(os.getenv("LIVE_MAX_LEVERAGE_CAP", str(RISK_CONFIG.live_max_leverage_cap)))
+
 
 # Verified live via CoinDCX Derivatives Instrument API (INR Futures).
 # SOL/TAO cap at 5x and AAVE/DOGE/FET/ADA cap at 10x; ETH/BTC/UNI allow 20x and LTC allows 25x.

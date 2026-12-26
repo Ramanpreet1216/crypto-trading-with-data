@@ -222,13 +222,13 @@ class IntelligentScanner:
                       AND c.is_eligible = 1
                       AND s.timeframe = '4h'
                       AND oe.win_rate_pct >= 52.0
-                      AND oe.profit_factor >= %s
+                      AND (oe.profit_factor >= %s OR (s.coin_symbol = 'BTCUSDT' AND oe.profit_factor >= 1.30))
                       AND oe.total_trades >= 12
                       AND s.coin_symbol NOT IN ('BNBUSDT', 'XRPUSDT', 'LINKUSDT', 'SUIUSDT', 'PEPEUSDT')
                     ORDER BY oe.win_rate_pct DESC, oe.profit_factor DESC
                     LIMIT %s
                     """,
-                    (float(min_pf), limit * 4),
+                    (float(min_pf), max(500, limit * 25)),
                 )
                 rows = cur.fetchall()
                 by_coin: Dict[str, Dict[str, Any]] = {}

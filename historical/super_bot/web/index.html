@@ -1269,6 +1269,15 @@
       const sel = document.getElementById("sel-run-id");
       const prevVal = sel.value;
       const runLabel = (r) => {
+        if ((r.strategy_id || "").includes("9COIN_BTC_50K_COMP20_S3")) {
+          return `⭐ Jan-1 FINAL (15m-Verified): 9-Coin (+BTC) 10x • ₹50K 20% Comp (₹10K×3 Slots, 40% Res) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if ((r.strategy_id || "").includes("9COIN_BTC_50K_COMP18_S3")) {
+          return `⭐ Jan-1 Active (15m-Verified): 9-Coin (+BTC) 10x • ₹50K 18% Comp (3 Slots, 46% Res) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if ((r.strategy_id || "").includes("8COIN_50K_COMP16_S5_15M")) {
+          return `🧪 8-Coin Safe 3e (15m-Verified) • ₹50K 16% Comp (5 Slots, 20% Res, 12x) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
         if ((r.strategy_id || "").includes("9COIN_BTC_50K_COMP16_S5_15M")) {
           return `⭐ Jan-1 Live Setup (15m-Verified): 9-Coin (+BTC) 12x • ₹50K 16% Comp (5 Slots, 20% Res) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
         }

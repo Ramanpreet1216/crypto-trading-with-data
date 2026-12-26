@@ -11,6 +11,7 @@ from superbot.engine_scanner import IntelligentScanner
 from superbot.engine_supervisor import IndependentSupervisor
 from superbot.engine_execution import ExecutionManager
 from superbot.engine_evolution import StrategyEvolutionEngine
+from superbot.telegram_notifier import alert_4th_slot_setup, check_and_send_12x_trend_reminder
 from superbot.optimizer import run_progressive_discovery
 
 
@@ -106,7 +107,9 @@ class UnifiedSuperBot:
         approved_list = []
         vetoed_list = []
 
-        from superbot.settings import RISK_CONFIG
+        from superbot.settings import RISK_CONFIG, get_live_max_leverage_cap
+        if not prefer_offline and self.scanner.last_btc_regime:
+            check_and_send_12x_trend_reminder(self.scanner.last_btc_regime, get_live_max_leverage_cap())
         max_new = RISK_CONFIG.max_entries_per_cycle
         ranked_props = sorted(
             [p for p in proposals if p["signal"] in ("LONG", "SHORT")],
@@ -132,6 +135,17 @@ class UnifiedSuperBot:
                     wallet = self.execution.get_wallet_summary()
             else:
                 vetoed_list.append({"coin": prop["coin_symbol"], "side": prop["signal"], "reason": reason})
+                if not prefer_offline and "Max concurrent bot slots" in reason:
+                    ok_4th, _, _ = self.supervisor.validate_trade(
+                        proposal=prop,
+                        open_positions=[],
+                        available_margin_inr=wallet["total_wallet_inr"],
+                        daily_realized_pnl_inr=wallet["daily_realized_pnl_inr"],
+                        total_wallet_inr=wallet["total_wallet_inr"],
+                        mode=self.execution.mode,
+                    )
+                    if ok_4th:
+                        alert_4th_slot_setup(prop, max_slots=RISK_CONFIG.live_max_open_positions)
 
         learn_state = self.evolution.learn_from_mistakes()
         evo_findings = self.evolution.evaluate_strategy_health(min_sample=10)

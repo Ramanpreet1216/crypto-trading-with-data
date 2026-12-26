@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Tuple
 
-from superbot.settings import RISK_CONFIG, ACCOUNTING_CONFIG, LIVE_10COIN_WHITELIST, get_coindcx_safe_leverage
+from superbot.settings import RISK_CONFIG, ACCOUNTING_CONFIG, LIVE_10COIN_WHITELIST, get_coindcx_safe_leverage, get_live_max_leverage_cap
 from superbot.db import get_raw_connection
 from superbot.accounting import compute_trade_costs
 
@@ -93,17 +93,20 @@ class IndependentSupervisor:
             return False, msg, {}
 
         # 3. Duplicate Symbol & Portfolio Exposure / Correlation Check
+        # Note: Manual CoinDCX trades (MANUAL_COINDCX) do NOT consume the bot's automated slots,
+        # though same-coin duplicate is still blocked so CoinDCX one-way mode won't merge positions.
         if any(p["coin_symbol"] == coin for p in open_positions):
             return False, f"VETO: Already holding an active position in {coin}.", {}
 
+        bot_positions = [p for p in open_positions if str(p.get("strategy_id") or "") != "MANUAL_COINDCX"]
         max_slots = RISK_CONFIG.live_max_open_positions if mode == "LIVE" else RISK_CONFIG.max_open_positions
         max_same_dir = RISK_CONFIG.live_max_same_direction if mode == "LIVE" else RISK_CONFIG.max_same_direction
-        if len(open_positions) >= max_slots:
-            return False, f"VETO: Max concurrent slots ({max_slots}) already occupied.", {}
+        if len(bot_positions) >= max_slots:
+            return False, f"VETO: Max concurrent bot slots ({max_slots}) already occupied.", {}
 
-        same_dir_count = sum(1 for p in open_positions if p["side"] == side)
+        same_dir_count = sum(1 for p in bot_positions if p["side"] == side)
         if same_dir_count >= max_same_dir:
-            msg = f"VETO: Correlated exposure guard — already {same_dir_count} open {side} positions."
+            msg = f"VETO: Correlated exposure guard — already {same_dir_count} open bot {side} positions."
             self._log_risk_event(mode, "INFO", coin, "VETO_CORRELATION", msg, {"same_dir": same_dir_count})
             return False, msg, {}
 
@@ -148,9 +151,10 @@ class IndependentSupervisor:
         if rr < RISK_CONFIG.min_risk_reward:
             return False, f"VETO: R:R {rr:.2f} below minimum {RISK_CONFIG.min_risk_reward:.2f}.", {}
 
-        # 7. Strategy Sizing: 16% Compounding + 20% Reserve in LIVE mode, or Paper Fixed/Cap Sizing
-        lev = get_coindcx_safe_leverage(coin, min(RISK_CONFIG.default_leverage, RISK_CONFIG.max_leverage_cap))
-        deployed_margin = sum(float(p["margin_inr"]) for p in open_positions)
+        # 7. Strategy Sizing: Compounding + Reserve in LIVE mode, or Paper Fixed/Cap Sizing
+        lev_cap = get_live_max_leverage_cap() if mode == "LIVE" else min(RISK_CONFIG.default_leverage, RISK_CONFIG.max_leverage_cap)
+        lev = get_coindcx_safe_leverage(coin, lev_cap)
+        deployed_margin = sum(float(p["margin_inr"]) for p in bot_positions)
         if mode == "LIVE" and RISK_CONFIG.compound_pct > 0.0:
             min_reserve = total_wallet_inr * max(0.0, float(RISK_CONFIG.reserve_pct))
             usable_wallet = max(0.0, total_wallet_inr - min_reserve)
