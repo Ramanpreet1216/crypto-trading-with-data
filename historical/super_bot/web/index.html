@@ -1078,24 +1078,25 @@
         const sessionLow = isLong ? Math.min(valleyPx, peakPx, cur) : Math.min(peakPx, valleyPx, cur);
         const peakRoiPct = entry > 0 ? ((isLong ? (peakPx - entry) : (entry - peakPx)) / entry) * lev * 100 : 0;
 
-        const tpMovePct = entry > 0 ? (Math.abs(tp - entry) / entry) * lev * 100 : 0;
+        const hasSlTp = sl > 0 && tp > 0;
+        const tpMovePct = (entry > 0 && hasSlTp) ? (Math.abs(tp - entry) / entry) * lev * 100 : 0;
         const tpEstInr = margin * (tpMovePct / 100);
 
         const initSl = Number(p.initial_stop_loss || sl);
-        const slMoveToProfit = isLong ? (sl > entry) : (sl < entry);
+        const slMoveToProfit = hasSlTp && (isLong ? (sl > entry) : (sl < entry));
         const isStage3 = Boolean(p.stage3_locked);
         const isLocked = isStage3 || Boolean(p.breakeven_locked) || slMoveToProfit;
-        const slRoiPct = entry > 0 ? ((isLong ? (sl - entry) : (entry - sl)) / entry) * lev * 100 : 0;
+        const slRoiPct = (entry > 0 && hasSlTp) ? ((isLong ? (sl - entry) : (entry - sl)) / entry) * lev * 100 : 0;
         const slInr = margin * (slRoiPct / 100);
         const initSlHint = (isLocked && Math.abs(initSl - sl) > 1e-8) ? ` <span class="text-gray-500">(Init $${fmtPx(initSl)})</span>` : "";
 
         // Slider track math: keep Entry clearly centered-left when profit-locked, else proportional SL -> Entry -> TP
-        const tpDist = Math.max(1e-9, Math.abs(tp - entry));
+        const tpDist = hasSlTp ? Math.max(1e-9, Math.abs(tp - entry)) : Math.max(1e-9, entry * 0.05);
         const favCur = isLong ? (cur - entry) : (entry - cur);
-        const rawEntryRatio = isLocked ? 0.38 : (Math.abs(entry - sl) / Math.max(1e-9, Math.abs(entry - sl) + tpDist));
+        const rawEntryRatio = isLocked ? 0.38 : (hasSlTp ? (Math.abs(entry - sl) / Math.max(1e-9, Math.abs(entry - sl) + tpDist)) : 0.5);
         const entryPos = Math.max(18, Math.min(55, rawEntryRatio * 100));
 
-        const slDist = Math.max(1e-9, Math.abs(entry - sl));
+        const slDist = hasSlTp ? Math.max(1e-9, Math.abs(entry - sl)) : Math.max(1e-9, entry * 0.05);
         const pxToPos = (px) => {
           const fav = isLong ? (px - entry) : (entry - px);
           const raw = fav >= 0

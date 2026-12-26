@@ -378,8 +378,8 @@ class ExecutionManager:
                     margin_inr = (raw_locked * fx_inr) if (raw_locked < est_inr * 0.25) else raw_locked
                 else:
                     margin_inr = est_inr
-                sl_px = float(dp.get("stop_loss_trigger") or (entry_px * (0.95 if side == "LONG" else 1.05)))
-                tp_px = float(dp.get("take_profit_trigger") or (entry_px * (1.10 if side == "LONG" else 0.90)))
+                sl_px = float(dp.get("stop_loss_trigger") or 0.0)
+                tp_px = float(dp.get("take_profit_trigger") or 0.0)
                 dcx_id = str(dp.get("id") or f"DCX_{uuid.uuid4().hex[:8].upper()}")
                 pos_id = f"POS_{uuid.uuid4().hex[:10].upper()}"
                 conn = get_raw_connection()
@@ -518,6 +518,32 @@ class ExecutionManager:
                 s3_locked_dt = pos.get("stage3_locked_at")
                 if s3_locked_dt and not isinstance(s3_locked_dt, datetime):
                     s3_locked_dt = datetime.fromisoformat(str(s3_locked_dt))
+
+                if pos.get("strategy_id") == "MANUAL_COINDCX" and (sl_px <= 0 or tp_px <= 0):
+                    peak = max(peak, cur_px) if side == "LONG" else min(peak, cur_px)
+                    valley = min(valley, cur_px) if side == "LONG" else max(valley, cur_px)
+                    hold_hrs = max(0.0, (now_dt - opened_dt).total_seconds() / 3600.0)
+                    est = compute_trade_costs(
+                        side=side, entry_price=entry_px, exit_price=cur_px,
+                        margin_inr=float(pos["margin_inr"]), leverage=float(pos["leverage"]),
+                        holding_hours=hold_hrs, cfg=ACCOUNTING_CONFIG,
+                    )
+                    conn = get_raw_connection()
+                    try:
+                        with conn.cursor() as cur:
+                            cur.execute(
+                                """
+                                UPDATE active_positions SET
+                                    current_price=%s, peak_price=%s, valley_price=%s,
+                                    unrealized_gross_inr=%s, unrealized_net_inr=%s, updated_at=%s
+                                WHERE position_id=%s
+                                """,
+                                (cur_px, peak, valley, est["raw_gross_pnl_inr"], est["cash_pnl_before_tax_inr"], now_str, pos["position_id"]),
+                            )
+                        conn.commit()
+                    finally:
+                        conn.close()
+                    continue
 
                 # Always anchor R-distance to immutable initial SL (never shrink after BE / Stage-3 lock)
                 risk_dist = abs(entry_px - init_sl_px)
