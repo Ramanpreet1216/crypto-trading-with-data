@@ -178,9 +178,9 @@ class ExecutionManager:
                             position_id, mode, coin_symbol, trading_pair, strategy_id, strategy_version,
                             timeframe, side, margin_inr, leverage, qty, entry_price, current_price,
                             stop_loss, initial_stop_loss, take_profit, trailing_stop, be_trigger_r,
-                            breakeven_locked, peak_price, valley_price, unrealized_gross_inr,
+                            breakeven_locked, stage3_locked, peak_price, valley_price, unrealized_gross_inr,
                             unrealized_net_inr, status, exchange_order_id, opened_at, updated_at
-                        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NULL,%s,0,%s,%s,0,0,'OPEN',%s,%s,%s)
+                        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NULL,%s,0,0,%s,%s,0,0,'OPEN',%s,%s,%s)
                         """,
                         (
                             pos_id, self.mode, coin, proposal["trading_pair"],
@@ -359,9 +359,9 @@ class ExecutionManager:
                                 position_id, mode, coin_symbol, trading_pair, strategy_id, strategy_version,
                                 timeframe, side, margin_inr, leverage, qty, entry_price, current_price,
                                 stop_loss, initial_stop_loss, take_profit, trailing_stop, be_trigger_r,
-                                breakeven_locked, peak_price, valley_price, unrealized_gross_inr,
+                                breakeven_locked, stage3_locked, peak_price, valley_price, unrealized_gross_inr,
                                 unrealized_net_inr, status, exchange_order_id, opened_at, updated_at
-                            ) VALUES (%s,'LIVE',%s,%s,'MANUAL_COINDCX',1,'4h',%s,%s,%s,%s,%s,%s,%s,%s,%s,NULL,1.0,0,%s,%s,0,0,'OPEN',%s,%s,%s)
+                            ) VALUES (%s,'LIVE',%s,%s,'MANUAL_COINDCX',1,'4h',%s,%s,%s,%s,%s,%s,%s,%s,%s,NULL,1.0,0,0,%s,%s,0,0,'OPEN',%s,%s,%s)
                             """,
                             (
                                 pos_id, coin, pair, side, round(margin_inr, 2), lev, qty,
