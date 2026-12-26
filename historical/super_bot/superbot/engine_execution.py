@@ -344,11 +344,23 @@ class ExecutionManager:
                 if pair in local_by_pair:
                     lp = local_by_pair[pair]
                     dcx_pid = str(dp.get("id") or "")
+                    updates = {}
                     if dcx_pid and str(lp.get("exchange_order_id") or "") != dcx_pid:
+                        updates["exchange_order_id"] = dcx_pid
+                    if str(lp.get("strategy_id") or "") == "MANUAL_COINDCX" and not bool(lp.get("breakeven_locked")) and not bool(lp.get("stage3_locked")):
+                        dcx_sl = float(dp.get("stop_loss_trigger") or 0.0)
+                        dcx_tp = float(dp.get("take_profit_trigger") or 0.0)
+                        if dcx_sl > 0 and abs(dcx_sl - float(lp.get("stop_loss") or 0.0)) > 1e-8:
+                            updates["stop_loss"] = dcx_sl
+                            updates["initial_stop_loss"] = dcx_sl
+                        if dcx_tp > 0 and abs(dcx_tp - float(lp.get("take_profit") or 0.0)) > 1e-8:
+                            updates["take_profit"] = dcx_tp
+                    if updates:
                         conn = get_raw_connection()
                         try:
+                            set_sql = ", ".join(f"{k}=%s" for k in updates.keys())
                             with conn.cursor() as cur:
-                                cur.execute("UPDATE active_positions SET exchange_order_id=%s WHERE position_id=%s", (dcx_pid, lp["position_id"]))
+                                cur.execute(f"UPDATE active_positions SET {set_sql} WHERE position_id=%s", (*updates.values(), lp["position_id"]))
                             conn.commit()
                         finally:
                             conn.close()

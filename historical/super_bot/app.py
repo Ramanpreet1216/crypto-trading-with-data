@@ -504,7 +504,7 @@ def api_overview():
         },
         "wallet": wallet,
         "open_positions": open_pos,
-        "max_slots": RISK_CONFIG.max_open_positions,
+        "max_slots": RISK_CONFIG.live_max_open_positions if superbot_app.execution.mode == "LIVE" else RISK_CONFIG.max_open_positions,
         "coins_summary": coins_cnt,
         "experiments_count": exp_cnt,
         "validated_strategies": validated_cnt,

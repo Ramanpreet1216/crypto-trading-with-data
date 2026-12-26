@@ -1048,6 +1048,11 @@
     function buildPositionVisualHtml(positions, maxSlots = 4) {
       const list = positions || [];
       if (!list.length) return "";
+      const botCount = list.filter(p => p.strategy_id !== "MANUAL_COINDCX").length;
+      const manualCount = list.length - botCount;
+      const slotLabel = manualCount > 0
+        ? `BOT (${botCount}/${maxSlots} SLOTS) + ${manualCount} MANUAL`
+        : `ACTIVE (${botCount}/${maxSlots} SLOTS)`;
       const totalPnl = list.reduce((acc, p) => acc + Number(p.unrealized_net_inr || 0), 0);
       const totalSign = totalPnl >= 0 ? "+" : "-";
       const totalColor = totalPnl >= 0 ? "text-emerald-400" : "text-red-400";
@@ -1214,7 +1219,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs font-mono">
             <span class="text-gray-300 font-semibold">Current Position:</span>
             <div>
-              <span class="text-blue-400 font-bold">ACTIVE (${list.length}/${maxSlots} SLOTS)</span>
+              <span class="text-blue-400 font-bold">${slotLabel}</span>
               <span class="text-gray-500"> • </span>
               <span class="text-gray-300">Live PnL: </span>
               <b class="${totalColor}">${totalSign}₹${fmt(Math.abs(totalPnl))}</b>
