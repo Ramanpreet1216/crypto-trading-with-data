@@ -196,9 +196,11 @@ class CoinDCXFuturesClient:
         """Update SL/TP on an open CoinDCX Futures position (e.g. BE Lock / TP40)."""
         body: Dict[str, Any] = {"id": str(exchange_position_id)}
         if sl_price and sl_price > 0:
-            body["stop_loss_price"] = self.format_qty_price(pair, 1.0, sl_price)["price"]
+            fmt_sl = self.format_qty_price(pair, 1.0, sl_price)["price"]
+            body["stop_loss"] = {"stop_price": str(fmt_sl), "order_type": "stop_market"}
         if tp_price and tp_price > 0:
-            body["take_profit_price"] = self.format_qty_price(pair, 1.0, tp_price)["price"]
+            fmt_tp = self.format_qty_price(pair, 1.0, tp_price)["price"]
+            body["take_profit"] = {"stop_price": str(fmt_tp), "order_type": "take_profit_market"}
         return self._signed_post("/exchange/v1/derivatives/futures/positions/create_tpsl", body)
 
     def exit_position(self, exchange_position_id: str) -> Any:
