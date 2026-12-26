@@ -52,7 +52,7 @@ class CoinDCXFuturesClient:
     def is_configured(self) -> bool:
         return bool(self.api_key and self.api_secret and "your_coindcx" not in self.api_key.lower())
 
-    def _signed_post(self, path: str, body: Dict[str, Any]) -> Any:
+    def _signed_request(self, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Any:
         if not self.is_configured:
             raise RuntimeError("CoinDCX API key/secret not configured in .env")
         payload = dict(body or {})
@@ -68,9 +68,15 @@ class CoinDCXFuturesClient:
             "X-AUTH-APIKEY": self.api_key,
             "X-AUTH-SIGNATURE": sig,
         }
-        r = self._http.post(f"{self.BASE_URL}{path}", data=json_body, headers=headers, timeout=self.timeout)
+        r = self._http.request(method.upper(), f"{self.BASE_URL}{path}", data=json_body, headers=headers, timeout=self.timeout)
         r.raise_for_status()
         return r.json()
+
+    def _signed_get(self, path: str, body: Optional[Dict[str, Any]] = None) -> Any:
+        return self._signed_request("GET", path, body)
+
+    def _signed_post(self, path: str, body: Dict[str, Any]) -> Any:
+        return self._signed_request("POST", path, body)
 
     def get_instrument_details(self, pair: str) -> Dict[str, Any]:
         """Fetch and cache Futures instrument step/tick/leverage specs."""
@@ -120,7 +126,7 @@ class CoinDCXFuturesClient:
 
     def get_futures_wallet_inr(self) -> Dict[str, float]:
         """Return real INR Futures wallet summary: balance, locked_balance, available_balance."""
-        data = self._signed_post("/exchange/v1/derivatives/futures/wallets", {})
+        data = self._signed_get("/exchange/v1/derivatives/futures/wallets", {})
         wallets = data if isinstance(data, list) else data.get("wallets", []) if isinstance(data, dict) else []
         for w in wallets:
             cur = str(w.get("currency_short_name") or w.get("currency") or "").upper()
