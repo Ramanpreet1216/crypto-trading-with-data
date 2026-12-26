@@ -1163,12 +1163,12 @@
               </button>
             </div>
 
-            <div class="text-xs font-mono text-gray-300 mb-1 flex flex-wrap items-center gap-1.5">
-              <span>Entry: <b class="text-white">$${fmtPx(entry)}</b></span>
+            <div class="text-sm font-mono text-gray-200 mb-1.5 flex flex-wrap items-center gap-2">
+              <span>Entry: <b class="text-white font-extrabold">$${fmtPx(entry)}</b></span>
               <span class="text-gray-500">•</span>
-              <span>Live: <span class="px-1.5 py-0.5 rounded font-bold ${isPriceProfitSide ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-600/40' : 'bg-red-900/60 text-red-300 border border-red-600/40'}">$${fmtPx(cur)}</span></span>
+              <span>Live: <span class="px-2 py-0.5 rounded font-extrabold ${isPriceProfitSide ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-600/40' : 'bg-red-900/60 text-red-300 border border-red-600/40'}">$${fmtPx(cur)}</span></span>
               <span class="text-gray-500">•</span>
-              <span>Margin: <b class="text-white">₹${fmt(margin)}</b> <span class="text-gray-400">(${qty.toFixed(qty >= 10 ? 2 : 4)} ${escHtml(coinShort)})</span></span>
+              <span>Margin: <b class="text-white font-extrabold">₹${fmt(margin)}</b> <span class="text-gray-400">(${qty.toFixed(qty >= 10 ? 2 : 4)} ${escHtml(coinShort)})</span></span>
             </div>
 
             <div class="text-xs font-mono mb-1">
@@ -1179,8 +1179,8 @@
               <span class="text-gray-400">Max Reach: </span><b class="text-blue-400">+${Math.max(0, peakRoiPct).toFixed(1)}% Peak</b>
             </div>
 
-            <div class="text-xs font-mono mb-3">
-              <span class="text-gray-400">Target (TP): </span><b class="text-emerald-400">$${fmtPx(tp)} (+${tpMovePct.toFixed(0)}% / +₹${fmt(tpEstInr)})</b>
+            <div class="text-sm font-mono mb-3">
+              <span class="text-gray-400">Target (TP): </span><b class="text-emerald-400 font-extrabold">$${fmtPx(tp)} (+${tpMovePct.toFixed(0)}% / +₹${fmt(tpEstInr)})</b>
               ${lockInfoHtml}
             </div>
 
