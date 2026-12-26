@@ -345,7 +345,13 @@ class ExecutionManager:
                 qty = abs(raw_qty)
                 entry_px = float(dp.get("avg_price") or dp.get("mark_price") or live_prices.get(coin) or 0.0)
                 lev = float(dp.get("leverage") or 5.0)
-                margin_inr = float(dp.get("locked_margin") or ((qty * entry_px * 88.0) / max(1.0, lev)))
+                raw_locked = float(dp.get("locked_margin") or 0.0)
+                fx_inr = float(dp.get("settlement_currency_avg_price") or 90.0)
+                est_inr = (qty * entry_px * fx_inr) / max(1.0, lev)
+                if raw_locked > 0:
+                    margin_inr = (raw_locked * fx_inr) if (raw_locked < est_inr * 0.25) else raw_locked
+                else:
+                    margin_inr = est_inr
                 sl_px = float(dp.get("stop_loss_trigger") or (entry_px * (0.95 if side == "LONG" else 1.05)))
                 tp_px = float(dp.get("take_profit_trigger") or (entry_px * (1.10 if side == "LONG" else 0.90)))
                 dcx_id = str(dp.get("id") or f"DCX_{uuid.uuid4().hex[:8].upper()}")
