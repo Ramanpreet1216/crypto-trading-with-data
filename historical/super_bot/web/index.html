@@ -1088,14 +1088,17 @@
         const rawEntryRatio = isLocked ? 0.38 : (Math.abs(entry - sl) / Math.max(1e-9, Math.abs(entry - sl) + tpDist));
         const entryPos = Math.max(18, Math.min(55, rawEntryRatio * 100));
 
-        let curPos = entryPos;
-        if (favCur >= 0) {
-          curPos = entryPos + Math.min(1, favCur / tpDist) * (100 - entryPos);
-        } else {
-          const slDist = Math.max(1e-9, Math.abs(entry - sl));
-          curPos = entryPos - Math.min(1, Math.abs(favCur) / slDist) * entryPos;
-        }
-        curPos = Math.max(2, Math.min(98, curPos));
+        const slDist = Math.max(1e-9, Math.abs(entry - sl));
+        const pxToPos = (px) => {
+          const fav = isLong ? (px - entry) : (entry - px);
+          const raw = fav >= 0
+            ? entryPos + Math.min(1, fav / tpDist) * (100 - entryPos)
+            : entryPos - Math.min(1, Math.abs(fav) / slDist) * entryPos;
+          return Math.max(2, Math.min(98, raw));
+        };
+        const curPos = pxToPos(cur);
+        const peakPos = Math.max(entryPos, pxToPos(peakPx));
+        const valleyPos = Math.min(entryPos, pxToPos(valleyPx));
 
         let lockTickHtml = "";
         if (isLocked) {
@@ -1172,8 +1175,10 @@
 
             <div class="pos-slider-box px-4 pt-9 pb-3">
               <div class="pos-track">
-                <div style="position:absolute;left:0;width:${entryPos.toFixed(2)}%;top:0;bottom:0;background:rgba(239,68,68,0.18);border-radius:999px 0 0 999px;"></div>
-                <div style="position:absolute;left:${entryPos.toFixed(2)}%;right:0;top:0;bottom:0;background:rgba(16,185,129,0.16);border-radius:0 999px 999px 0;"></div>
+                <div style="position:absolute;left:0;width:${entryPos.toFixed(2)}%;top:0;bottom:0;background:rgba(239,68,68,0.12);border-radius:999px 0 0 999px;"></div>
+                <div style="position:absolute;left:${entryPos.toFixed(2)}%;right:0;top:0;bottom:0;background:rgba(16,185,129,0.12);border-radius:0 999px 999px 0;"></div>
+                <div title="Session Low: $${fmtPx(sessionLow)}" style="position:absolute;left:${valleyPos.toFixed(2)}%;width:${Math.max(0, entryPos - valleyPos).toFixed(2)}%;top:0;bottom:0;background:rgba(239,68,68,0.28);border-radius:999px 0 0 999px;z-index:1;"></div>
+                <div title="Session High: $${fmtPx(sessionHigh)}" style="position:absolute;left:${entryPos.toFixed(2)}%;width:${Math.max(0, peakPos - entryPos).toFixed(2)}%;top:0;bottom:0;background:rgba(16,185,129,0.28);border-radius:0 999px 999px 0;z-index:1;"></div>
                 <div style="position:absolute;left:${fillLeft.toFixed(2)}%;width:${fillWidth.toFixed(2)}%;top:0;bottom:0;background:${fillBg};border-radius:999px;z-index:2;"></div>
                 <div title="Entry: $${fmtPx(entry)}" style="position:absolute;left:${entryPos.toFixed(2)}%;top:-4px;bottom:-4px;width:2px;background:#cbd5e1;z-index:3;"></div>
                 ${lockTickHtml}
