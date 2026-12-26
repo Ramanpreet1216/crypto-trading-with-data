@@ -45,6 +45,26 @@
     .scan-price-box { background: #070b14; border: 1px solid #1e293b; border-radius: 0.5rem; }
     .live-close-btn { display: none; }
     body.show-close .live-close-btn { display: inline-block; }
+    @keyframes livePriceZoom {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.09); }
+    }
+    .live-px-profit {
+      display: inline-block;
+      background: linear-gradient(135deg, #047857 0%, #10b981 55%, #34d399 100%);
+      color: #ffffff;
+      border: 1px solid #6ee7b7;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.55);
+      animation: livePriceZoom 1.6s ease-in-out infinite;
+    }
+    .live-px-loss {
+      display: inline-block;
+      background: linear-gradient(135deg, #991b1b 0%, #dc2626 55%, #f87171 100%);
+      color: #ffffff;
+      border: 1px solid #fca5a5;
+      box-shadow: 0 0 12px rgba(239, 68, 68, 0.55);
+      animation: livePriceZoom 1.6s ease-in-out infinite;
+    }
   </style>
 </head>
 <body class="p-4 md:p-6">
@@ -1166,7 +1186,7 @@
             <div class="text-sm font-mono text-gray-200 mb-1.5 flex flex-wrap items-center gap-2">
               <span>Entry: <b class="text-white font-extrabold">$${fmtPx(entry)}</b></span>
               <span class="text-gray-500">•</span>
-              <span>Live: <span class="px-2 py-0.5 rounded font-extrabold ${isPriceProfitSide ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-600/40' : 'bg-red-900/60 text-red-300 border border-red-600/40'}">$${fmtPx(cur)}</span></span>
+              <span>Live: <span class="px-2.5 py-0.5 rounded-md font-extrabold ${isPriceProfitSide ? 'live-px-profit' : 'live-px-loss'}">$${fmtPx(cur)}</span></span>
               <span class="text-gray-500">•</span>
               <span>Margin: <b class="text-white font-extrabold">₹${fmt(margin)}</b> <span class="text-gray-400">(${qty.toFixed(qty >= 10 ? 2 : 4)} ${escHtml(coinShort)})</span></span>
             </div>
