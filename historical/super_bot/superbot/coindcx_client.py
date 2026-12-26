@@ -133,9 +133,15 @@ class CoinDCXFuturesClient:
             if cur == "INR":
                 bal = float(w.get("balance") or 0.0)
                 locked = float(w.get("locked_balance") or 0.0)
-                avail = float(w.get("available_balance") if w.get("available_balance") is not None else max(0.0, bal - locked))
+                if w.get("available_balance") is not None:
+                    avail = float(w["available_balance"])
+                    total = round(avail + locked, 2)
+                else:
+                    # CoinDCX Futures /wallets returns `balance` as free available INR and `locked_balance` as margin in open positions
+                    avail = bal
+                    total = round(bal + locked, 2)
                 return {
-                    "total_wallet_inr": round(bal + locked, 2) if w.get("available_balance") is not None and bal < locked else round(bal, 2),
+                    "total_wallet_inr": total,
                     "available_margin_inr": round(avail, 2),
                     "locked_margin_inr": round(locked, 2),
                 }
