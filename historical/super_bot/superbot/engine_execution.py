@@ -161,13 +161,17 @@ class ExecutionManager:
                     exch_order_id = str(resp[0].get("id") or pos_id)
                 elif isinstance(resp, dict):
                     exch_order_id = str(resp.get("id") or resp.get("position_id") or pos_id)
-                try:
-                    pair = symbol_to_coindcx_pair(coin)
-                    dcx_pos = next((p for p in self.coindcx.get_active_positions() if str(p.get("pair", "")).upper() == pair), None)
-                    if dcx_pos and dcx_pos.get("id"):
-                        exch_order_id = str(dcx_pos["id"])
-                except Exception:
-                    pass
+                import time as _t
+                pair = symbol_to_coindcx_pair(coin)
+                for _attempt in range(4):
+                    try:
+                        dcx_pos = next((p for p in self.coindcx.get_active_positions() if str(p.get("pair", "")).upper() == pair), None)
+                        if dcx_pos and dcx_pos.get("id"):
+                            exch_order_id = str(dcx_pos["id"])
+                            break
+                    except Exception:
+                        pass
+                    _t.sleep(0.8)
 
             conn = get_raw_connection()
             try:
@@ -335,9 +339,19 @@ class ExecutionManager:
             now_dt = datetime.now(timezone.utc).replace(tzinfo=None)
             now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
 
-            # 1. Import positions opened manually on CoinDCX app
+            # 1. Import positions opened manually on CoinDCX app (or heal position_id on bot-opened trades)
             for pair, dp in dcx_by_pair.items():
                 if pair in local_by_pair:
+                    lp = local_by_pair[pair]
+                    dcx_pid = str(dp.get("id") or "")
+                    if dcx_pid and str(lp.get("exchange_order_id") or "") != dcx_pid:
+                        conn = get_raw_connection()
+                        try:
+                            with conn.cursor() as cur:
+                                cur.execute("UPDATE active_positions SET exchange_order_id=%s WHERE position_id=%s", (dcx_pid, lp["position_id"]))
+                            conn.commit()
+                        finally:
+                            conn.close()
                     continue
                 coin = coindcx_pair_to_symbol(pair)
                 raw_qty = float(dp.get("active_pos") or 0.0)
