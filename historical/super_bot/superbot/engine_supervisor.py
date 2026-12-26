@@ -171,8 +171,8 @@ class IndependentSupervisor:
             )
             margin_inr = round(min(25000.0, target_margin, max(0.0, max_exposure - deployed_margin), available_margin_inr), 2)
 
-        if margin_inr < 5000.0:
-            return False, f"VETO: Available Strategy-9 margin (₹{margin_inr:.2f}) below ₹5,000 minimum.", {}
+        if margin_inr < 3000.0:
+            return False, f"VETO: Available Strategy-9 margin (₹{margin_inr:.2f}) below ₹3,000 minimum.", {}
 
         # Check expected net profit at TP after fees, GST & slippage
         tp_costs = compute_trade_costs(
