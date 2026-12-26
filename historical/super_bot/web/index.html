@@ -1104,9 +1104,12 @@
           lockTickHtml = `<div title="${isStage3 ? 'Stage-3 Lock Stop' : 'Locked BE Stop'}: $${fmtPx(sl)}" style="position:absolute;left:${lockPos.toFixed(2)}%;top:-3px;bottom:-3px;width:3px;background:${isStage3 ? '#34d399' : '#facc15'};border-radius:2px;z-index:3;"></div>`;
         }
 
-        const fillLeft = isProfit ? entryPos : curPos;
+        const isPriceProfitSide = curPos >= entryPos;
+        const fillLeft = isPriceProfitSide ? entryPos : curPos;
         const fillWidth = Math.max(0.5, Math.abs(curPos - entryPos));
-        const fillBg = isProfit ? "linear-gradient(90deg, #059669, #34d399)" : "linear-gradient(90deg, #ef4444, #f87171)";
+        const fillBg = isPriceProfitSide
+          ? "linear-gradient(90deg, rgba(5,150,105,0.75), rgba(52,211,153,0.9))"
+          : "linear-gradient(90deg, rgba(239,68,68,0.55), rgba(248,113,113,0.75))";
         const pnlSign = pnlInr >= 0 ? "+" : "-";
         const pnlBadgeCls = isProfit
           ? "bg-emerald-900/50 text-emerald-300 border border-emerald-500/40"
@@ -1149,7 +1152,7 @@
             <div class="text-xs font-mono text-gray-300 mb-1 flex flex-wrap items-center gap-1.5">
               <span>Entry: <b class="text-white">$${fmtPx(entry)}</b></span>
               <span class="text-gray-500">•</span>
-              <span>Live: <span class="px-1.5 py-0.5 rounded font-bold ${isProfit ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-600/40' : 'bg-red-900/60 text-red-300 border border-red-600/40'}">$${fmtPx(cur)}</span></span>
+              <span>Live: <span class="px-1.5 py-0.5 rounded font-bold ${isPriceProfitSide ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-600/40' : 'bg-red-900/60 text-red-300 border border-red-600/40'}">$${fmtPx(cur)}</span></span>
               <span class="text-gray-500">•</span>
               <span>Margin: <b class="text-white">₹${fmt(margin)}</b> <span class="text-gray-400">(${qty.toFixed(qty >= 10 ? 2 : 4)} ${escHtml(coinShort)})</span></span>
             </div>
@@ -1174,7 +1177,7 @@
                 <div style="position:absolute;left:${fillLeft.toFixed(2)}%;width:${fillWidth.toFixed(2)}%;top:0;bottom:0;background:${fillBg};border-radius:999px;z-index:2;"></div>
                 <div title="Entry: $${fmtPx(entry)}" style="position:absolute;left:${entryPos.toFixed(2)}%;top:-4px;bottom:-4px;width:2px;background:#cbd5e1;z-index:3;"></div>
                 ${lockTickHtml}
-                <div class="pos-dot ${isProfit ? '' : 'pos-dot-loss'}" style="left:${curPos.toFixed(2)}%;">
+                <div class="pos-dot ${isPriceProfitSide ? '' : 'pos-dot-loss'}" style="left:${curPos.toFixed(2)}%;">
                   <div class="pos-tooltip ${isProfit ? 'text-emerald-400' : 'text-red-400'}">
                     ${isProfit ? '&#9650;' : '&#9660;'} ${pnlSign}₹${fmt(Math.abs(pnlInr))} (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(1)}%)
                   </div>
