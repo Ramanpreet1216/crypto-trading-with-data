@@ -1050,9 +1050,10 @@
       if (!list.length) return "";
       const botCount = list.filter(p => p.strategy_id !== "MANUAL_COINDCX").length;
       const manualCount = list.length - botCount;
+      const freeBot = Math.max(0, maxSlots - botCount);
       const slotLabel = manualCount > 0
-        ? `BOT (${botCount}/${maxSlots} SLOTS) + ${manualCount} MANUAL`
-        : `ACTIVE (${botCount}/${maxSlots} SLOTS)`;
+        ? `BOT (${botCount}/${maxSlots} SLOTS • ${freeBot} AVAIL) | ${manualCount} MANUALLY OPEN`
+        : `BOT (${botCount}/${maxSlots} SLOTS • ${freeBot} AVAIL)`;
       const totalPnl = list.reduce((acc, p) => acc + Number(p.unrealized_net_inr || 0), 0);
       const totalSign = totalPnl >= 0 ? "+" : "-";
       const totalColor = totalPnl >= 0 ? "text-emerald-400" : "text-red-400";
@@ -1137,7 +1138,9 @@
           : (isLocked
             ? `<span class="text-yellow-400 font-bold"><i class="fas fa-lock mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% BE Lock</span>`
             : `<span class="text-red-400 font-bold"><i class="fas fa-shield-alt mr-1"></i>SL ${slRoiPct.toFixed(1)}% (-₹${fmt(Math.abs(slInr))})</span>`);
-        const leftFooterSub = `<div class="${isStage3 ? 'text-emerald-300' : (isLocked ? 'text-yellow-300' : 'text-red-300')} font-mono font-bold">$${fmtPx(sl)}</div>`;
+        const leftFooterSub = hasSlTp
+          ? `<div class="${isStage3 ? 'text-emerald-300' : (isLocked ? 'text-yellow-300' : 'text-red-300')} font-mono text-sm font-extrabold">$${fmtPx(sl)}</div>`
+          : `<div class="text-amber-300 font-mono text-sm font-extrabold">TRACK-ONLY</div>`;
 
         const lockInfoHtml = isStage3
           ? `<span class="text-gray-400"> • Stage-3 Lock: </span><span class="text-emerald-300 font-bold"><i class="fas fa-shield-alt mr-1"></i>+${Math.max(0, slRoiPct).toFixed(2)}% ($${fmtPx(sl)})</span>${initSlHint}`
@@ -1196,18 +1199,18 @@
                   </div>
                 </div>
               </div>
-              <div class="grid grid-cols-3 gap-2 mt-3 text-xs font-mono">
+              <div class="grid grid-cols-3 gap-2 mt-3 text-sm font-mono">
                 <div class="text-left">
                   ${leftFooterTop}
                   ${leftFooterSub}
                 </div>
                 <div class="text-center">
-                  <div class="text-gray-300 font-semibold"><i class="fas fa-map-pin text-red-400 mr-1"></i>Entry</div>
-                  <div class="text-white font-bold">$${fmtPx(entry)}</div>
+                  <div class="text-gray-200 font-bold"><i class="fas fa-map-pin text-red-400 mr-1"></i>Entry</div>
+                  <div class="text-white text-sm font-extrabold">$${fmtPx(entry)}</div>
                 </div>
                 <div class="text-right">
-                  <div class="text-emerald-400 font-bold"><i class="fas fa-bullseye mr-1"></i>TP +${tpMovePct.toFixed(0)}% (+₹${Math.round(tpEstInr).toLocaleString('en-IN')})</div>
-                  <div class="text-emerald-300 font-bold">$${fmtPx(tp)}</div>
+                  <div class="text-emerald-400 font-extrabold"><i class="fas fa-bullseye mr-1"></i>${hasSlTp ? `TP +${tpMovePct.toFixed(0)}% (+₹${Math.round(tpEstInr).toLocaleString('en-IN')})` : 'NO TP SET'}</div>
+                  <div class="text-emerald-300 text-sm font-extrabold">${hasSlTp ? `$${fmtPx(tp)}` : 'MANUAL'}</div>
                 </div>
               </div>
             </div>
