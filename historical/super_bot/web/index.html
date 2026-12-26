@@ -50,8 +50,8 @@
   <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-gray-800 mb-5">
     <div>
       <div class="flex flex-wrap items-center gap-2 mb-1">
-        <span class="pill-paper">PAPER TRADING ACTIVE</span>
-        <span class="pill-live-off">LIVE TRADING DISABLED (LOCALHOST)</span>
+        <span id="pill-paper" class="pill-paper">PAPER TRADING ACTIVE</span>
+        <span id="pill-live" class="pill-live-off">LIVE TRADING DISABLED (LOCALHOST)</span>
         <span class="pill-sim">MARIADB: superbot_db</span>
       </div>
       <h1 class="text-2xl font-extrabold text-white">SUPER BOT – 4-Engine Quantitative Futures System</h1>
@@ -1147,7 +1147,7 @@
                 <span class="px-2 py-0.5 rounded text-xs font-mono font-bold ${pnlBadgeCls}">${pnlSign}₹${fmt(Math.abs(pnlInr))} (${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%)</span>
                 ${lockBadgeHtml}
               </div>
-              <button onclick="closeLivePosition('${escHtml(p.position_id)}', '${escHtml(coinShort)}')" class="px-2.5 py-1 rounded text-xs font-semibold bg-red-950/50 hover:bg-red-900/70 text-red-300 border border-red-500/40 transition cursor-pointer">
+              <button onclick="closeLivePosition('${escHtml(p.position_id)}', '${escHtml(coinShort)}')" style="display: none;" class="px-2.5 py-1 rounded text-xs font-semibold bg-red-950/50 hover:bg-red-900/70 text-red-300 border border-red-500/40 transition cursor-pointer">
                 &times; Close
               </button>
             </div>
@@ -1257,6 +1257,19 @@
       document.getElementById("kpi-tax").innerText = ov.accounting.tax_model;
       document.getElementById("kpi-tds").innerText = `TDS: ${(ov.accounting.tds_rate_futures * 100).toFixed(1)}% | GST: ${(ov.accounting.gst_on_fee * 100).toFixed(0)}%`;
       document.getElementById("btn-toggle-loop").innerText = ov.scanner_running ? "Stop Auto Paper Loop" : "Start Auto Paper Loop";
+      const pPaper = document.getElementById("pill-paper");
+      const pLive = document.getElementById("pill-live");
+      if (pPaper && pLive) {
+        if (ov.live_enabled) {
+          pPaper.style.display = "none";
+          pLive.className = "pill-paper";
+          pLive.innerText = "LIVE COINDCX TRADING ACTIVE";
+        } else {
+          pPaper.style.display = "";
+          pLive.className = "pill-live-off";
+          pLive.innerText = "LIVE TRADING DISABLED (PAPER ONLY)";
+        }
+      }
 
       // Positions (Visual cards at top + Tab 2)
       const openPosList = ov.open_positions || [];

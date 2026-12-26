@@ -2,13 +2,15 @@
 import os
 import io
 import csv
+import hmac
+import hashlib
 import json
 import threading
 import time
 import psutil
 from decimal import Decimal
 from datetime import datetime, date, timezone
-from flask import Flask, jsonify, request, send_file, Response
+from flask import Flask, jsonify, request, send_file, Response, redirect, make_response
 
 from superbot.settings import BASE_DIR, WEB_DIR, HISTORICAL_DIR, ACCOUNTING_CONFIG, AccountingConfig, RISK_CONFIG, get_coindcx_safe_leverage
 from superbot.db import get_raw_connection, init_schema, backup_database
@@ -21,6 +23,69 @@ from superbot.orchestrator import superbot_app
 from superbot.rsi_research import analyze_coin_rsi_0_100
 
 app = Flask(__name__, static_folder=WEB_DIR, static_url_path="/static")
+
+_DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "").strip()
+_AUTH_SECRET = os.getenv("DASHBOARD_AUTH_SECRET", "superbot_auth_salt_2026").strip()
+_AUTH_COOKIE = "superbot_session_auth"
+
+
+def _auth_token() -> str:
+    return hashlib.sha256(f"{_DASHBOARD_PASSWORD}:{_AUTH_SECRET}".encode("utf-8")).hexdigest()
+
+
+def _is_authenticated() -> bool:
+    if not _DASHBOARD_PASSWORD:
+        return True
+    tok = request.cookies.get(_AUTH_COOKIE, "")
+    expected = _auth_token()
+    if tok and hmac.compare_digest(tok, expected):
+        return True
+    auth = request.authorization
+    if auth and auth.password and hmac.compare_digest(str(auth.password), _DASHBOARD_PASSWORD):
+        return True
+    return False
+
+
+@app.before_request
+def _require_dashboard_auth():
+    if not _DASHBOARD_PASSWORD:
+        return None
+    if request.path == "/login":
+        return None
+    if _is_authenticated():
+        return None
+    if request.path.startswith("/api/"):
+        return jsonify({"status": "ERROR", "message": "Authentication required"}), 401
+    return redirect("/login")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login_page():
+    if not _DASHBOARD_PASSWORD or _is_authenticated():
+        return redirect("/")
+    err = ""
+    if request.method == "POST":
+        pwd = str(request.form.get("password", ""))
+        if hmac.compare_digest(pwd, _DASHBOARD_PASSWORD):
+            resp = make_response(redirect("/"))
+            resp.set_cookie(_AUTH_COOKIE, _auth_token(), httponly=True, samesite="Lax", max_age=86400 * 30)
+            return resp
+        err = "Invalid password. Try again."
+    return Response(
+        f"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SuperBot Login</title><style>
+body{{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh}}
+.box{{background:#111827;border:1px solid #1e293b;border-radius:14px;padding:28px;width:320px;box-shadow:0 20px 50px rgba(0,0,0,.5)}}
+h2{{margin:0 0 8px;font-size:20px;color:#fff}}p{{margin:0 0 18px;font-size:13px;color:#94a3b8}}
+input{{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:14px;margin-bottom:12px}}
+button{{width:100%;padding:10px;border:0;border-radius:8px;background:#10b981;color:#fff;font-weight:700;font-size:14px;cursor:pointer}}
+.err{{color:#f87171;font-size:12px;margin-bottom:10px}}</style></head>
+<body><form class="box" method="POST"><h2>SuperBot Live</h2><p>Enter dashboard password to continue</p>
+{f'<div class="err">{err}</div>' if err else ''}
+<input type="password" name="password" placeholder="Password" autofocus required>
+<button type="submit">Unlock Dashboard</button></form></body></html>""",
+        mimetype="text/html",
+    )
 
 
 def _json_safe(val):
