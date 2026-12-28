@@ -1202,11 +1202,12 @@ def run_super_30k_115bbh_portfolio(
                 else float(fixed_margin_inr)
             )
         min_free = eff_wallet * max(0.0, float(reserve_pct))
-        if len(open_positions) >= max_slots or eff_wallet < (500.0 if (compound_pct > 0.0 or sizing_mode == "CONST_RISK") else fixed_margin_inr):
+        sizing_mode_upper = str(sizing_mode).upper()
+        if len(open_positions) >= max_slots or eff_wallet < (500.0 if (compound_pct > 0.0 or sizing_mode_upper == "CONST_RISK") else fixed_margin_inr):
             continue
         avail_margin = eff_wallet - sum(p["margin_inr"] for p in open_positions.values()) - min_free
         min_req_margin = max(500.0, float(min_entry_margin_inr))
-        if (sizing_mode == "CONST_RISK" and avail_margin < min_req_margin) or (sizing_mode != "CONST_RISK" and not clamp_partial and avail_margin < trade_margin) or (clamp_partial and avail_margin < min_req_margin):
+        if (sizing_mode_upper == "CONST_RISK" and avail_margin < min_req_margin) or (sizing_mode_upper != "CONST_RISK" and not clamp_partial and avail_margin < trade_margin) or (clamp_partial and avail_margin < min_req_margin):
             continue
 
         prev4 = ts - 14_400_000

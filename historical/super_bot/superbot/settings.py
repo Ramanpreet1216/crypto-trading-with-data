@@ -153,7 +153,7 @@ COINDCX_MAX_LEVERAGE_BY_COIN = {
 
 def get_coindcx_safe_leverage(symbol: str, requested_lev: float) -> float:
     """Clamp requested leverage to CoinDCX INR Futures per-coin max limit."""
-    coin_cap = COINDCX_MAX_LEVERAGE_BY_COIN.get(symbol, 10.0)
+    coin_cap = COINDCX_MAX_LEVERAGE_BY_COIN.get(str(symbol or "").upper(), 10.0)
     return float(min(float(requested_lev), float(coin_cap)))
 
 

@@ -1327,6 +1327,24 @@
       const sel = document.getElementById("sel-run-id");
       const prevVal = sel.value;
       const runLabel = (r) => {
+        if (r.run_id === "RUN_DIAMOND197_CR7E5") {
+          return `⭐ LIVE ORACLE (5x ST, Diamond Core): Exact 197t • CR 7% (35c/30r) + BE +0.40% | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_LIVE975X10") {
+          return `Prev Baseline (15m-Verified): 9-Coin (+BTC) • ST 9→7→5x, Others 10x • ₹50K 20%×3, 40% Res | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_DIAMOND197_CR7E5_6X") {
+          return `💎 Comparison — Diamond Core (Exact 197t, 6x ST): CR 7% (35c/30r) + BE +0.40% | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_406AF39FDF62") {
+          return `🧪 Comparison — Diamond Core (Full 231t DB): CR 7% (35c/30r) + BE +0.40% + Flat 5x ST | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_087E37206E98") {
+          return `🧪 Comparison — Diamond Core (15-Strat 205t): CR 7% (35c/30r) + BE +0.40% + Flat 5x ST | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_606C5B7D84E6") {
+          return `Jan-1 Base (15m-Verified): 9-Coin (+BTC) • ST 5x, Others 10x • ₹50K 20%×3, 40% Res | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
         if ((r.strategy_id || "").includes("9COIN_BTC_50K_COMP20_S3")) {
           return `⭐ Jan-1 FINAL (15m-Verified): 9-Coin (+BTC) 10x • ₹50K 20% Comp (₹10K×3 Slots, 40% Res) | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
         }
@@ -1432,6 +1450,7 @@
         return `${r.coin_symbol} ${r.timeframe} | ${r.strategy_id} | Net ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
       };
       const priorityOrder = [
+        "RUN_DIAMOND197_CR7E5", "RUN_LIVE975X10", "RUN_DIAMOND197_CR7E5_6X", "RUN_406AF39FDF62", "RUN_087E37206E98", "RUN_606C5B7D84E6",
         "RUN_5210B9415243", "RUN_CECDBCDEF6FE", "RUN_539CF57A863D", "RUN_8B2C81649B8B", "RUN_2837682DD99F", "RUN_000F1CDAA747", "RUN_55403F42B122",
         "RUN_78CD49BCE94A", "RUN_2550A86BBAE5", "RUN_9BFB521E3359", "RUN_03E91DA9329B", "RUN_1E9C404BC10D", "RUN_6CBB4205A6BE", "RUN_7FD8214C8A9E",
         "RUN_A7EFEFC84518", "RUN_99DD0D952387", "RUN_C408C16B4CEF", "RUN_CAC6C541DD74", "RUN_9238EE1F156C", "RUN_39CDC5BDF0DD", "RUN_F3A906F9D1AD", "RUN_4A80124996F9", "RUN_2F8B5F3A4736",
@@ -1836,8 +1855,12 @@
       const isShield3 = (run.strategy_id || "").includes("SHIELD3") || run.run_id === "RUN_A0DA8D09EAEB";
       const isFixed7500 = isAutoChamp || isStrat13 || isStrat13S || isStrat12 || isStrat11 || isStrat11B || isStrat10Max || isStrat10 || isProfitScale30k || isMaxPocket30k || isSuper30k || isLossCutStrict || isInd115 || isStrict10x || (run.strategy_id || "").includes("FIXED_7500") || run.run_id === "RUN_3D3754CE6282" || isShield3;
       const isComp = !isFixed7500 && (isLossCut || (run.strategy_id || "").includes("COMPOUND") || Number(run.final_net_profit_inr) > 250000);
+      const isDiamondOrLiveBaseline = new Set([
+        "RUN_DIAMOND197_CR7E5", "RUN_DIAMOND197_CR7E5_6X", "RUN_406AF39FDF62", "RUN_087E37206E98", "RUN_LIVE975X10", "RUN_606C5B7D84E6",
+      ]).has(run.run_id);
       let marginBadge = "Fixed Cap: ₹10k / Trade";
-      if (isAutoChamp) marginBadge = run.run_label || "24/7 Auto-Evolved Champion (<=₹25K CoinDCX-Real)";
+      if (isDiamondOrLiveBaseline) marginBadge = escHtml(run.run_label || run.strategy_id || run.run_id);
+      else if (isAutoChamp) marginBadge = run.run_label || "24/7 Auto-Evolved Champion (<=₹25K CoinDCX-Real)";
       else if (isStrat13) marginBadge = "Strategy 13: Mistake-Fixed <=₹25K CoinDCX-Real (ADX<=32 + 1.35x TP | PF 2.89, 65.4% WR, +₹4.63L Pocket, 2023 -₹2.2k)";
       else if (isStrat13S) marginBadge = "Strategy 13-Safe: 9/9 Green Years <=₹25K CoinDCX-Real (ADX<=32 + Vol>=1.5 | PF 3.18, DD 25.5%, Zero Red Yrs)";
       else if (isStrat12) marginBadge = "Strategy 12: Strict <=₹25K CoinDCX-Real (₹10k→₹25k Hard Cap × <=12x | PF 2.56, DD 35.1%, +₹4.30L Pocket, 8/9 Green Yrs)";

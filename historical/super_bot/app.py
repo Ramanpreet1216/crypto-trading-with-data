@@ -12,7 +12,7 @@ from decimal import Decimal
 from datetime import datetime, date, timezone
 from flask import Flask, jsonify, request, send_file, Response, redirect, make_response
 
-from superbot.settings import BASE_DIR, WEB_DIR, HISTORICAL_DIR, ACCOUNTING_CONFIG, AccountingConfig, RISK_CONFIG, get_coindcx_safe_leverage
+from superbot.settings import BASE_DIR, WEB_DIR, HISTORICAL_DIR, ACCOUNTING_CONFIG, AccountingConfig, RISK_CONFIG, get_coindcx_safe_leverage, get_live_max_leverage_cap, get_live_tiered_leverage
 from superbot.db import get_raw_connection, init_schema, backup_database
 from superbot.csv_ingestor import ingest_all_csvs, register_coins_from_csvs
 from superbot.optimizer import run_progressive_discovery
@@ -494,8 +494,15 @@ def api_overview():
         "live_enabled": superbot_app.execution.mode == "LIVE",
         "coindcx_configured": superbot_app.execution.coindcx.is_configured,
         "live_start_date": RISK_CONFIG.live_start_date,
+        "sizing_mode": RISK_CONFIG.sizing_mode,
+        "risk_per_trade_pct": RISK_CONFIG.risk_per_trade_pct,
+        "const_risk_margin_cap_pct": RISK_CONFIG.const_risk_margin_cap_pct,
         "compound_pct": RISK_CONFIG.compound_pct,
         "reserve_pct": RISK_CONFIG.reserve_pct,
+        "be_min_profit_pct": RISK_CONFIG.be_min_profit_pct,
+        "use_maker_tp": RISK_CONFIG.use_maker_tp,
+        "live_max_leverage_cap": get_live_max_leverage_cap(),
+        "sol_tao_live_leverage": get_live_tiered_leverage("SOLUSDT", 10000.0, get_live_max_leverage_cap()),
         "accounting": {
             "tax_model": ACCOUNTING_CONFIG.tax_model,
             "tds_rate_futures": ACCOUNTING_CONFIG.tds_rate_on_futures,
@@ -1852,5 +1859,12 @@ if __name__ == "__main__":
     disc_status = superbot_app.ensure_10k_strategy_discovery_async(target_experiments=10000)
     bind_host = os.getenv("HOST", "127.0.0.1")
     bind_port = int(os.getenv("PORT", "8500"))
-    print(f"Super Bot Dashboard running at http://{bind_host}:{bind_port} (DRY_RUN=True | AUTONOMOUS LOOP ON | 10K Discovery: {disc_status})")
+    print(
+        f"Super Bot Dashboard running at http://{bind_host}:{bind_port} "
+        f"(MODE={superbot_app.execution.mode} | DRY_RUN={RISK_CONFIG.dry_run} | "
+        f"SIZING={RISK_CONFIG.sizing_mode} {RISK_CONFIG.risk_per_trade_pct:.2%}/"
+        f"{RISK_CONFIG.const_risk_margin_cap_pct:.0%}c/{RISK_CONFIG.reserve_pct:.0%}r "
+        f"BE+{RISK_CONFIG.be_min_profit_pct:.2%} MAKER_TP={RISK_CONFIG.use_maker_tp} | "
+        f"AUTONOMOUS LOOP ON | 10K Discovery: {disc_status})"
+    )
     app.run(host=bind_host, port=bind_port, debug=False)

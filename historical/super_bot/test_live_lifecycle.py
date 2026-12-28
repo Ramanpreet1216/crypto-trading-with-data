@@ -443,14 +443,20 @@ def test_10_flask_apis_clean():
         assert resp.status_code == 200, f"GET {ep} returned {resp.status_code}"
     ov = client.get("/api/overview").get_json()
     assert ov["dry_run"] is True and ov["live_enabled"] is False
+    assert ov["sizing_mode"] == "CONST_RISK" and ov["risk_per_trade_pct"] == 0.07
+    assert ov["const_risk_margin_cap_pct"] == 0.35 and ov["reserve_pct"] == 0.30
+    assert ov["be_min_profit_pct"] == 0.0040 and ov["use_maker_tp"] is False
+    assert ov["sol_tao_live_leverage"] == 5.0
     print("   OK: All Flask dashboard endpoints returned 200 OK cleanly.")
 
 
 def test_11_diamond_const_risk_and_be_floor(exe: ExecutionManager):
     print("[11/11] Testing Diamond Core: monotonic 5x SOL/TAO, CONST_RISK 7% (35c/30r), & E5 (+0.40%) BE floor...")
-    from superbot.settings import get_live_tiered_leverage
+    from superbot.settings import get_live_tiered_leverage, get_coindcx_safe_leverage
 
-    # 1. Monotonic leverage / notional check across Rs 3K -> Rs 5L (zero ₹50K/₹1L cliff!)
+    # 1. Monotonic leverage / notional check across Rs 3K -> Rs 5L (zero ₹50K/₹1L cliff!) + lowercase safety
+    assert get_coindcx_safe_leverage("solusdt", 10.0) == 5.0
+    assert get_coindcx_safe_leverage("taousdt", 10.0) == 5.0
     prev_notional = 0.0
     for m in (3000.0, 20000.0, 49900.0, 50000.0, 99900.0, 100000.0, 250000.0, 500000.0):
         lev_sol = get_live_tiered_leverage("SOLUSDT", m, 10.0)
@@ -480,6 +486,13 @@ def test_11_diamond_const_risk_and_be_floor(exe: ExecutionManager):
     open_25k = [{"coin_symbol": "AAVEUSDT", "side": "LONG", "margin_inr": 25000.0}]
     ok_c, msg_c, sz_c = sup.validate_trade(eth_p, open_25k, 25000.0, 0.0, 50000.0, mode="LIVE")
     assert ok_c and sz_c["margin_inr"] == 10000.0, f"Clamp fail: {ok_c} {msg_c} {sz_c}"
+
+    # ₹3,000 minimum margin veto (low live wallet & partial-margin boundary below ₹3,000)
+    ok_low, msg_low, _ = sup.validate_trade(eth_p, [], 277.22, 0.0, 277.22, mode="LIVE")
+    assert not ok_low and "3,000" in msg_low, f"Low wallet veto fail: {ok_low} {msg_low}"
+    open_32100 = [{"coin_symbol": "AAVEUSDT", "side": "LONG", "margin_inr": 32100.0}]
+    ok_bnd, msg_bnd, _ = sup.validate_trade(eth_p, open_32100, 17900.0, 0.0, 50000.0, mode="LIVE")
+    assert not ok_bnd and "3,000" in msg_bnd, f"Boundary veto fail: {ok_bnd} {msg_bnd}"
 
     # 3. E5 (+0.40%) BE floor on SL=2% (LONG & SHORT) vs SL=6% (unchanged at +0.10R = +0.60%)
     t0 = datetime(2026, 12, 10, 19, 0, 0)
