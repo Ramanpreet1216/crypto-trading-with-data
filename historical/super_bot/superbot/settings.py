@@ -95,8 +95,13 @@ class RiskConfig:
     live_max_open_positions: int = int(os.getenv("LIVE_MAX_OPEN_POSITIONS", "3"))
     live_max_same_direction: int = int(os.getenv("LIVE_MAX_SAME_DIRECTION", "3"))
     live_max_leverage_cap: float = float(os.getenv("LIVE_MAX_LEVERAGE_CAP", "10.0"))
+    sizing_mode: str = os.getenv("SIZING_MODE", "CONST_RISK").strip().upper()
+    risk_per_trade_pct: float = float(os.getenv("RISK_PER_TRADE_PCT", "0.07"))
+    const_risk_margin_cap_pct: float = float(os.getenv("CONST_RISK_MARGIN_CAP_PCT", "0.35"))
     compound_pct: float = float(os.getenv("COMPOUND_PCT", "0.20"))
-    reserve_pct: float = float(os.getenv("RESERVE_PCT", "0.40"))
+    reserve_pct: float = float(os.getenv("RESERVE_PCT", "0.30"))
+    be_min_profit_pct: float = float(os.getenv("BE_MIN_PROFIT_PCT", "0.0040"))
+    use_maker_tp: bool = os.getenv("USE_MAKER_TP", "False").strip().lower() in ("1", "true", "yes")
     live_start_date: str = os.getenv("LIVE_START_DATE", "2026-01-01").strip()
     sl_cap_pct: float = float(os.getenv("SL_CAP_PCT", "0.06"))
     rr_boost: float = float(os.getenv("RR_BOOST", "1.45"))
@@ -154,13 +159,14 @@ def get_coindcx_safe_leverage(symbol: str, requested_lev: float) -> float:
 
 def get_live_tiered_leverage(symbol: str, margin_inr: float, requested_lev: float) -> float:
     """
-    Live tiered leverage schedule for SOL/TAO by per-trade margin:
-    - margin < ₹50,000         -> up to 9x
-    - ₹50,000 <= margin < ₹1L  -> up to 7x
-    - margin >= ₹1,00,000      -> up to 5x
-    Other coins use standard CoinDCX safe per-coin cap.
+    Monotonic safe live leverage:
+    - Under CONST_RISK sizing (default), SOL/TAO stay at flat safe CoinDCX 5x (no ₹50K/₹1L notional cliff!).
+      With 7% risk and 4.5% SOL SL, CONST_RISK automatically sizes ~31.1% margin at 5x (<= 35% cap).
+    - Legacy FIXED_PCT mode retains the 9x/7x/5x margin tiers if explicitly enabled via SIZING_MODE=FIXED_PCT.
     """
     sym = str(symbol or "").upper()
+    if str(RISK_CONFIG.sizing_mode).upper() == "CONST_RISK":
+        return get_coindcx_safe_leverage(sym, requested_lev)
     if sym in ("SOLUSDT", "TAOUSDT"):
         if margin_inr < 50000.0:
             tier_cap = 9.0

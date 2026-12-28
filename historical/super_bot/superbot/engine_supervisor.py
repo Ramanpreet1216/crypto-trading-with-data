@@ -151,11 +151,23 @@ class IndependentSupervisor:
         if rr < RISK_CONFIG.min_risk_reward:
             return False, f"VETO: R:R {rr:.2f} below minimum {RISK_CONFIG.min_risk_reward:.2f}.", {}
 
-        # 7. Strategy Sizing: Compounding + Reserve in LIVE mode, or Paper Fixed/Cap Sizing
+        # 7. Strategy Sizing: CONST_RISK 7% (default) / Legacy FIXED_PCT Compounding in LIVE mode, or Paper Cap
         lev_cap = get_live_max_leverage_cap() if mode == "LIVE" else min(RISK_CONFIG.default_leverage, RISK_CONFIG.max_leverage_cap)
         lev = get_coindcx_safe_leverage(coin, lev_cap)
         deployed_margin = sum(float(p["margin_inr"]) for p in bot_positions)
-        if mode == "LIVE" and RISK_CONFIG.compound_pct > 0.0:
+        target_risk_inr = 0.0
+        sizing_mode = str(getattr(RISK_CONFIG, "sizing_mode", "CONST_RISK")).upper()
+        if mode == "LIVE" and sizing_mode == "CONST_RISK" and float(RISK_CONFIG.risk_per_trade_pct) > 0.0:
+            min_reserve = total_wallet_inr * max(0.0, float(RISK_CONFIG.reserve_pct))
+            usable_wallet = max(0.0, total_wallet_inr - min_reserve)
+            target_risk_inr = total_wallet_inr * float(RISK_CONFIG.risk_per_trade_pct)
+            raw_margin = target_risk_inr / max(1e-6, sl_dist_pct * lev)
+            cap_margin = total_wallet_inr * float(RISK_CONFIG.const_risk_margin_cap_pct)
+            target_margin = max(500.0, (min(raw_margin, cap_margin) // 100.0) * 100.0)
+            max_by_usable = max(0.0, usable_wallet - deployed_margin)
+            max_by_avail = max(0.0, available_margin_inr - min_reserve)
+            margin_inr = round(min(target_margin, max_by_usable, max_by_avail), 2)
+        elif mode == "LIVE" and RISK_CONFIG.compound_pct > 0.0:
             min_reserve = total_wallet_inr * max(0.0, float(RISK_CONFIG.reserve_pct))
             usable_wallet = max(0.0, total_wallet_inr - min_reserve)
             target_margin = max(500.0, round((total_wallet_inr * float(RISK_CONFIG.compound_pct)) / 100.0) * 100.0)
@@ -176,6 +188,10 @@ class IndependentSupervisor:
 
         if mode == "LIVE":
             lev = get_live_tiered_leverage(coin, margin_inr, lev_cap)
+            min_notional_usd = 60.0 if coin == "BTCUSDT" else (24.0 if coin in ("ETHUSDT", "LTCUSDT") else 6.0)
+            min_notional_inr = min_notional_usd * max(float(ACCOUNTING_CONFIG.usd_inr_rate), 106.0)
+            if (margin_inr * lev) < min_notional_inr:
+                return False, f"VETO: Notional (₹{margin_inr * lev:.2f}) below CoinDCX minimum (~₹{min_notional_inr:.0f} / ${min_notional_usd:.0f}).", {}
 
         # Check expected net profit at TP after fees, GST & slippage
         tp_costs = compute_trade_costs(
@@ -199,5 +215,7 @@ class IndependentSupervisor:
             "qty": round((margin_inr * lev) / entry_px, 6),
             "expected_net_tp_inr": net_tp,
             "expected_net_sl_inr": -net_sl,
+            "sizing_mode": sizing_mode if mode == "LIVE" else "PAPER_CAP",
+            "target_risk_inr": round(target_risk_inr, 2),
         }
-        return True, f"APPROVED: {coin} {side} (Margin ₹{margin_inr:.0f} @ {lev}x, Fee-Adj R:R {net_tp/net_sl:.2f})", sizing
+        return True, f"APPROVED: {coin} {side} ({sizing['sizing_mode']}, Margin ₹{margin_inr:.0f} @ {lev}x, Fee-Adj R:R {net_tp/net_sl:.2f})", sizing

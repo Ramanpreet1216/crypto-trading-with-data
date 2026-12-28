@@ -587,7 +587,9 @@ class ExecutionManager:
                 def _apply_locks_for_price(fav_move: float, lock_dt_val: datetime) -> None:
                     nonlocal sl_px, be_locked, be_locked_dt, s3_locked, s3_locked_dt
                     if be_r > 0 and not be_locked and risk_dist > 0 and fav_move >= risk_dist * be_r:
-                        cand_be = entry_px + risk_dist * 0.10 if side == "LONG" else entry_px - risk_dist * 0.10
+                        be_pct_floor = float(getattr(RISK_CONFIG, "be_min_profit_pct", 0.0))
+                        be_offset = max(risk_dist * 0.10, entry_px * be_pct_floor)
+                        cand_be = entry_px + be_offset if side == "LONG" else entry_px - be_offset
                         sl_px = max(sl_px, cand_be) if side == "LONG" else min(sl_px, cand_be)
                         be_locked = True
                         be_locked_dt = be_locked_dt or lock_dt_val
@@ -657,10 +659,12 @@ class ExecutionManager:
                         _apply_locks_for_price(fav, now_dt)
 
                 if be_locked and not was_be_locked:
-                    be_disp = entry_px + risk_dist * 0.10 if side == "LONG" else entry_px - risk_dist * 0.10
+                    be_pct_floor = float(getattr(RISK_CONFIG, "be_min_profit_pct", 0.0))
+                    be_offset = max(risk_dist * 0.10, entry_px * be_pct_floor)
+                    be_disp = entry_px + be_offset if side == "LONG" else entry_px - be_offset
                     self._log_exec(
                         coin, "UPDATE", "BE_LOCK",
-                        f"Locked +0.10R BE SL for {coin} @ {round(be_disp, 6)}",
+                        f"Locked BE SL (max +0.10R / +{be_pct_floor*100:.2f}%) for {coin} @ {round(be_disp, 6)}",
                         {"stop_loss": round(be_disp, 6), "be_locked_at": (be_locked_dt or now_dt).strftime("%Y-%m-%d %H:%M:%S")},
                         pos["position_id"],
                     )

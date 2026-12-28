@@ -446,6 +446,63 @@ def test_10_flask_apis_clean():
     print("   OK: All Flask dashboard endpoints returned 200 OK cleanly.")
 
 
+def test_11_diamond_const_risk_and_be_floor(exe: ExecutionManager):
+    print("[11/11] Testing Diamond Core: monotonic 5x SOL/TAO, CONST_RISK 7% (35c/30r), & E5 (+0.40%) BE floor...")
+    from superbot.settings import get_live_tiered_leverage
+
+    # 1. Monotonic leverage / notional check across Rs 3K -> Rs 5L (zero ₹50K/₹1L cliff!)
+    prev_notional = 0.0
+    for m in (3000.0, 20000.0, 49900.0, 50000.0, 99900.0, 100000.0, 250000.0, 500000.0):
+        lev_sol = get_live_tiered_leverage("SOLUSDT", m, 10.0)
+        lev_tao = get_live_tiered_leverage("TAOUSDT", m, 10.0)
+        assert lev_sol == 5.0 and lev_tao == 5.0, f"Expected flat 5x SOL/TAO under CONST_RISK, got {lev_sol}/{lev_tao}"
+        assert m * lev_sol >= prev_notional, f"Notional dropped at margin={m}!"
+        prev_notional = m * lev_sol
+
+    # 2. CONST_RISK 7% sizing checks (with LIVE_TRADING_APPROVED simulated via mode='LIVE' on supervisor only — no real order!)
+    sup = IndependentSupervisor()
+    # ETH 2% SL @ 10x -> raw=17,500 == 35% cap on 50K
+    eth_p = _make_proposal("ETHUSDT", "LONG", 2000.0, 1960.0, 2120.0, 1.0)
+    ok_e, msg_e, sz_e = sup.validate_trade(eth_p, [], 50000.0, 0.0, 50000.0, mode="LIVE")
+    assert ok_e and sz_e["leverage"] == 10.0 and sz_e["margin_inr"] == 17500.0 and sz_e["sizing_mode"] == "CONST_RISK", f"ETH fail: {ok_e} {msg_e} {sz_e}"
+
+    # SOL 4.5% SL @ 5x -> raw = 3500 / (0.045*5) = 15,555 -> floored to 15,500
+    sol_p = _make_proposal("SOLUSDT", "SHORT", 100.0, 104.5, 86.0, 1.0)
+    ok_s, msg_s, sz_s = sup.validate_trade(sol_p, [], 50000.0, 0.0, 50000.0, mode="LIVE")
+    assert ok_s and sz_s["leverage"] == 5.0 and sz_s["margin_inr"] == 15500.0, f"SOL fail: {ok_s} {msg_s} {sz_s}"
+
+    # AAVE 6% SL @ 10x -> raw = 3500 / (0.06*10) = 5,833 -> floored to 5,800
+    aave_p = _make_proposal("AAVEUSDT", "SHORT", 100.0, 106.0, 82.0, 1.0)
+    ok_a, msg_a, sz_a = sup.validate_trade(aave_p, [], 50000.0, 0.0, 50000.0, mode="LIVE")
+    assert ok_a and sz_a["leverage"] == 10.0 and sz_a["margin_inr"] == 5800.0, f"AAVE fail: {ok_a} {msg_a} {sz_a}"
+
+    # Partial-margin clamp at 30% reserve: 50K wallet => 35K usable; if 25K already deployed, only 10K left!
+    open_25k = [{"coin_symbol": "AAVEUSDT", "side": "LONG", "margin_inr": 25000.0}]
+    ok_c, msg_c, sz_c = sup.validate_trade(eth_p, open_25k, 25000.0, 0.0, 50000.0, mode="LIVE")
+    assert ok_c and sz_c["margin_inr"] == 10000.0, f"Clamp fail: {ok_c} {msg_c} {sz_c}"
+
+    # 3. E5 (+0.40%) BE floor on SL=2% (LONG & SHORT) vs SL=6% (unchanged at +0.10R = +0.60%)
+    t0 = datetime(2026, 12, 10, 19, 0, 0)
+    pid_el = _open_clean(exe, _make_proposal("TEST11USDT", "LONG", 100.0, 98.0, 106.0, 1.0), _make_sizing(10000.0, 10.0, 100.0), t0)
+    exe.update_and_manage_positions({"TEST11USDT": 102.2}, None, now_dt=t0 + timedelta(minutes=1))
+    pos_el = next(p for p in exe.get_open_positions() if p["position_id"] == pid_el)
+    assert pos_el["breakeven_locked"] and abs(float(pos_el["stop_loss"]) - 100.40) < 1e-6, f"Expected 100.40, got {pos_el['stop_loss']}"
+    exe.close_position_manual(pid_el)
+
+    pid_es = _open_clean(exe, _make_proposal("TEST11USDT", "SHORT", 100.0, 102.0, 94.0, 1.0), _make_sizing(10000.0, 10.0, 100.0), t0)
+    exe.update_and_manage_positions({"TEST11USDT": 97.8}, None, now_dt=t0 + timedelta(minutes=1))
+    pos_es = next(p for p in exe.get_open_positions() if p["position_id"] == pid_es)
+    assert pos_es["breakeven_locked"] and abs(float(pos_es["stop_loss"]) - 99.60) < 1e-6, f"Expected 99.60, got {pos_es['stop_loss']}"
+    exe.close_position_manual(pid_es)
+
+    pid_a = _open_clean(exe, _make_proposal("TEST11USDT", "LONG", 100.0, 94.0, 118.0, 1.0), _make_sizing(10000.0, 10.0, 100.0), t0)
+    exe.update_and_manage_positions({"TEST11USDT": 106.5}, None, now_dt=t0 + timedelta(minutes=1))
+    pos_a = next(p for p in exe.get_open_positions() if p["position_id"] == pid_a)
+    assert pos_a["breakeven_locked"] and abs(float(pos_a["stop_loss"]) - 100.60) < 1e-6, f"Expected 100.60 (+0.10R), got {pos_a['stop_loss']}"
+    exe.close_position_manual(pid_a)
+    print("   OK: Monotonic 5x, CONST_RISK 7% sizing/clamp, and E5 (+0.40%) BE floor verified.")
+
+
 def main():
     exe = ExecutionManager()
     try:
@@ -459,7 +516,8 @@ def main():
         test_8_intraday_ambiguity_sl_first_and_concurrency(exe)
         test_9_supervisor_and_scanner_parity()
         test_10_flask_apis_clean()
-        print("\nALL 10 LIFECYCLE TEST SUITES PASSED 100%!")
+        test_11_diamond_const_risk_and_be_floor(exe)
+        print("\nALL 11 LIFECYCLE TEST SUITES PASSED 100%!")
     finally:
         _cleanup_test_rows()
 

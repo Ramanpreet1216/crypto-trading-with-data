@@ -85,12 +85,13 @@ def _try_bar_exit(
     tax_per_trade_115bbh: bool = False,
     ltf_15m_bars: List[Tuple[int, float, float, float]] = None,
     anti_whale_15m_sl: bool = False,
+    strict_15m_sl: bool = False,
 ) -> Tuple[bool, float, float, float, float]:
     """Check SL/TP intra-bar (SL conservatively prioritized on ambiguity), then update causal BE/trailing."""
     pos = open_positions[sym]
     side = pos["side"]
 
-    if anti_whale_15m_sl and ltf_15m_bars:
+    if (anti_whale_15m_sl or strict_15m_sl) and ltf_15m_bars:
         be_r = float(pos.get("be_trigger_r", 0.0))
         tr_m = float(pos.get("trail_atr_mult", 0.0))
         s3_trig = float(pos.get("stage3_tp_trig", 0.0))
@@ -105,13 +106,25 @@ def _try_bar_exit(
         exit_px = pos["sl_px"]
         exit_reason = "SL_HIT"
 
+        be_pct_floor = float(pos.get("be_min_profit_pct", 0.0))
+        be_offset = max(rd * 0.10, pos["entry_px"] * be_pct_floor)
         for _, b_hi, b_lo, b_cl in ltf_15m_bars:
             if side == "LONG":
                 if b_hi > pos["mfe_px"]:
                     pos["mfe_px"] = b_hi
                 if b_lo < pos["mae_px"]:
                     pos["mae_px"] = b_lo
-                if not pos.get("be_active"):
+                if strict_15m_sl:
+                    hit_sl_b = b_lo <= pos["sl_px"]
+                    hit_tp_b = b_hi >= pos["tp_px"]
+                    if hit_sl_b or hit_tp_b:
+                        hit_sl = hit_sl_b
+                        hit_tp = hit_tp_b
+                        is_amb = hit_sl_b and hit_tp_b
+                        exit_px = pos["sl_px"] if hit_sl_b else pos["tp_px"]
+                        exit_reason = ("PROFIT_LOCK_40" if pos.get("s3_active") else ("BREAKEVEN_LOCK" if pos.get("be_active") else "SL_HIT")) if hit_sl_b else "TP_HIT"
+                        break
+                elif not pos.get("be_active"):
                     hit_hard = b_lo <= hard_sl
                     hit_tp_b = b_hi >= pos["tp_px"]
                     hit_close_sl = b_cl <= pos["sl_px"]
@@ -143,7 +156,7 @@ def _try_bar_exit(
                         break
                 fav_max = pos["mfe_px"] - pos["entry_px"]
                 if rd > 0 and be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
-                    pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + rd * 0.10)
+                    pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + be_offset)
                     pos["be_active"] = True
                 if rd > 0 and s3_trig > 0 and s3_lock > 0 and tp_dist > 0 and not pos.get("s3_active") and fav_max >= tp_dist * s3_trig:
                     pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + tp_dist * s3_lock)
@@ -154,7 +167,17 @@ def _try_bar_exit(
                     pos["mfe_px"] = b_lo
                 if b_hi > pos["mae_px"]:
                     pos["mae_px"] = b_hi
-                if not pos.get("be_active"):
+                if strict_15m_sl:
+                    hit_sl_b = b_hi >= pos["sl_px"]
+                    hit_tp_b = b_lo <= pos["tp_px"]
+                    if hit_sl_b or hit_tp_b:
+                        hit_sl = hit_sl_b
+                        hit_tp = hit_tp_b
+                        is_amb = hit_sl_b and hit_tp_b
+                        exit_px = pos["sl_px"] if hit_sl_b else pos["tp_px"]
+                        exit_reason = ("PROFIT_LOCK_40" if pos.get("s3_active") else ("BREAKEVEN_LOCK" if pos.get("be_active") else "SL_HIT")) if hit_sl_b else "TP_HIT"
+                        break
+                elif not pos.get("be_active"):
                     hit_hard = b_hi >= hard_sl
                     hit_tp_b = b_lo <= pos["tp_px"]
                     hit_close_sl = b_cl >= pos["sl_px"]
@@ -186,7 +209,7 @@ def _try_bar_exit(
                         break
                 fav_max = pos["entry_px"] - pos["mfe_px"]
                 if rd > 0 and be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
-                    pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - rd * 0.10)
+                    pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - be_offset)
                     pos["be_active"] = True
                 if rd > 0 and s3_trig > 0 and s3_lock > 0 and tp_dist > 0 and not pos.get("s3_active") and fav_max >= tp_dist * s3_trig:
                     pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - tp_dist * s3_lock)
@@ -220,10 +243,11 @@ def _try_bar_exit(
             rd = float(pos.get("risk_dist", 0.0))
             tp_dist = abs(float(pos["tp_px"]) - float(pos["entry_px"]))
             if rd > 0 and (be_r > 0 or tr_m > 0 or (s3_trig > 0 and s3_lock > 0)):
+                be_offset = max(rd * 0.10, pos["entry_px"] * float(pos.get("be_min_profit_pct", 0.0)))
                 if side == "LONG":
                     fav_max = pos["mfe_px"] - pos["entry_px"]
                     if be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
-                        pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + rd * 0.10)
+                        pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + be_offset)
                         pos["be_active"] = True
                     if s3_trig > 0 and s3_lock > 0 and tp_dist > 0 and not pos.get("s3_active") and fav_max >= tp_dist * s3_trig:
                         pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + tp_dist * s3_lock)
@@ -238,7 +262,7 @@ def _try_bar_exit(
                 else:
                     fav_max = pos["entry_px"] - pos["mfe_px"]
                     if be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
-                        pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - rd * 0.10)
+                        pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - be_offset)
                         pos["be_active"] = True
                     if s3_trig > 0 and s3_lock > 0 and tp_dist > 0 and not pos.get("s3_active") and fav_max >= tp_dist * s3_trig:
                         pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - tp_dist * s3_lock)
@@ -1008,6 +1032,13 @@ def run_super_30k_115bbh_portfolio(
     reserve_pct: float = 0.0,
     extra_coin_candidates: Dict[str, List[Dict[str, Any]]] = None,
     anti_whale_15m_sl: bool = False,
+    strict_15m_sl: bool = False,
+    sizing_mode: str = "FIXED_PCT",
+    risk_per_trade_pct: float = 0.07,
+    const_risk_margin_cap_pct: float = 0.35,
+    be_min_profit_pct: float = 0.0,
+    clamp_partial: bool = False,
+    min_entry_margin_inr: float = 0.0,
     persist_run: bool = True,
     strategy_id_tag: str = "PORTFOLIO_SUPER_30K_115BBH_V1",
     run_label_str: str = "Strategy 7: Super ₹30K Sec 115BBH (Strict ₹7,500 × 10x × 3 Slots | Anti-Cluster + BTC 1h+4h)",
@@ -1115,7 +1146,7 @@ def run_super_30k_115bbh_portfolio(
                 }
             streams[sym]["cands"].extend(cand_list)
 
-    if anti_whale_15m_sl:
+    if anti_whale_15m_sl or strict_15m_sl:
         step_ms = 14_400_000 if base_timeframe == "4h" else 3_600_000
         for sym, st in streams.items():
             df15 = load_candles(sym, "15m", prefer_db=False)
@@ -1151,8 +1182,9 @@ def run_super_30k_115bbh_portfolio(
                 open_positions, last_exit_ts, trades, wallet, peak_wallet, max_dd_inr, max_dd_pct,
                 cl=float(a["close"][idx]), atr_v=float(a["atr"][idx]),
                 acct_cfg=vda_cfg, tax_per_trade_115bbh=True,
-                ltf_15m_bars=st.get("ltf_15m_map", {}).get(ts) if anti_whale_15m_sl else None,
+                ltf_15m_bars=st.get("ltf_15m_map", {}).get(ts) if (anti_whale_15m_sl or strict_15m_sl) else None,
                 anti_whale_15m_sl=anti_whale_15m_sl,
+                strict_15m_sl=strict_15m_sl,
             )
             if closed:
                 min_eff_wallet = min(min_eff_wallet, trades[-1]["wallet_after"])
@@ -1170,10 +1202,11 @@ def run_super_30k_115bbh_portfolio(
                 else float(fixed_margin_inr)
             )
         min_free = eff_wallet * max(0.0, float(reserve_pct))
-        if len(open_positions) >= max_slots or eff_wallet < (500.0 if compound_pct > 0.0 else fixed_margin_inr):
+        if len(open_positions) >= max_slots or eff_wallet < (500.0 if (compound_pct > 0.0 or sizing_mode == "CONST_RISK") else fixed_margin_inr):
             continue
         avail_margin = eff_wallet - sum(p["margin_inr"] for p in open_positions.values()) - min_free
-        if avail_margin < trade_margin:
+        min_req_margin = max(500.0, float(min_entry_margin_inr))
+        if (sizing_mode == "CONST_RISK" and avail_margin < min_req_margin) or (sizing_mode != "CONST_RISK" and not clamp_partial and avail_margin < trade_margin) or (clamp_partial and avail_margin < min_req_margin):
             continue
 
         prev4 = ts - 14_400_000
@@ -1214,7 +1247,7 @@ def run_super_30k_115bbh_portfolio(
 
         opened_this_bar = 0
         for _, sym, st, idx, k, chosen_cfg, sig_side, atr_v, adx_v, rsi_v in eligible:
-            if len(open_positions) >= max_slots or opened_this_bar >= max_entries_per_bar or avail_margin < trade_margin:
+            if len(open_positions) >= max_slots or opened_this_bar >= max_entries_per_bar:
                 break
             a = st["arr"]
             ep = float(a["open"][idx])
@@ -1236,12 +1269,20 @@ def run_super_30k_115bbh_portfolio(
             if keep_orig_tp_be_on_floor and be_r_val > 0 and rd > rd_base:
                 be_r_val = be_r_val * (rd_base / rd)
             trade_lev = get_coindcx_safe_leverage(sym, float(fixed_leverage)) if clamp_coindcx_lev else float(fixed_leverage)
-            entry_margin = float(trade_margin)
-            if notional_equiv and trade_lev < float(fixed_leverage):
-                # Boost margin proportionally when CoinDCX caps coin leverage (<12x) if spare cash exists
-                want_tm = round(((float(trade_margin) * float(fixed_leverage)) / trade_lev) / 500.0) * 500.0
-                entry_margin = max(float(trade_margin), min(float(want_tm), float(avail_margin) * 0.90))
-            if avail_margin < entry_margin:
+            if str(sizing_mode).upper() == "CONST_RISK":
+                sl_dist_pct = rd / ep
+                raw_cr = (eff_wallet * float(risk_per_trade_pct)) / max(1e-6, sl_dist_pct * trade_lev)
+                cap_cr = eff_wallet * float(const_risk_margin_cap_pct)
+                entry_margin = max(500.0, (min(raw_cr, cap_cr) // 100.0) * 100.0)
+            else:
+                entry_margin = float(trade_margin)
+                if notional_equiv and trade_lev < float(fixed_leverage):
+                    # Boost margin proportionally when CoinDCX caps coin leverage (<12x) if spare cash exists
+                    want_tm = round(((float(trade_margin) * float(fixed_leverage)) / trade_lev) / 500.0) * 500.0
+                    entry_margin = max(float(trade_margin), min(float(want_tm), float(avail_margin) * 0.90))
+            if clamp_partial:
+                entry_margin = min(entry_margin, (max(0.0, avail_margin) // 100.0) * 100.0)
+            if entry_margin < max(500.0, float(min_entry_margin_inr)) or avail_margin < entry_margin:
                 continue
             open_positions[sym] = {
                 "tf": base_timeframe, "side": sig_side, "strategy_id": chosen_cfg["strategy_id"], "version": chosen_cfg["version"],
@@ -1250,7 +1291,7 @@ def run_super_30k_115bbh_portfolio(
                 "init_sl_px": ep - rd if sig_side == "LONG" else ep + rd,
                 "tp_px": ep + tp_dist if sig_side == "LONG" else ep - tp_dist,
                 "risk_dist": rd,
-                "be_trigger_r": be_r_val, "trail_atr_mult": float(p.get("trail_atr_mult", 0.0)),
+                "be_trigger_r": be_r_val, "be_min_profit_pct": float(be_min_profit_pct), "trail_atr_mult": float(p.get("trail_atr_mult", 0.0)),
                 "stage3_tp_trig": float(stage3_tp_trig), "stage3_tp_lock": float(stage3_tp_lock),
                 "be_active": False, "s3_active": False, "margin_inr": float(entry_margin), "leverage": trade_lev,
                 "qty": round((entry_margin * trade_lev) / ep, 6), "mfe_px": ep, "mae_px": ep,
@@ -1263,8 +1304,9 @@ def run_super_30k_115bbh_portfolio(
                 open_positions, last_exit_ts, trades, wallet, peak_wallet, max_dd_inr, max_dd_pct,
                 cl=float(a["close"][idx]), atr_v=float(a["atr"][idx]),
                 acct_cfg=vda_cfg, tax_per_trade_115bbh=True,
-                ltf_15m_bars=st.get("ltf_15m_map", {}).get(ts) if anti_whale_15m_sl else None,
+                ltf_15m_bars=st.get("ltf_15m_map", {}).get(ts) if (anti_whale_15m_sl or strict_15m_sl) else None,
                 anti_whale_15m_sl=anti_whale_15m_sl,
+                strict_15m_sl=strict_15m_sl,
             )
             if closed:
                 min_eff_wallet = min(min_eff_wallet, trades[-1]["wallet_after"])
@@ -1281,6 +1323,10 @@ def run_super_30k_115bbh_portfolio(
         else:
             oos_pkt += pkt
     green_years = sum(1 for v in yrs_pkt.values() if v > 0)
+    true_years = max(1e-6, (trades[-1]["exit_ts"] - trades[0]["entry_ts"]) / (365.25 * 86400_000.0)) if trades else 1.0
+    end_pkt_wallet = float(starting_wallet) + sum(float(t["net_pnl_inr"]) - float(t["tax_estimate_inr"]) for t in trades)
+    cagr_pct = ((max(1.0, end_pkt_wallet) / max(1.0, float(starting_wallet))) ** (1.0 / true_years) - 1.0) * 100.0
+    calmar_ratio = cagr_pct / max(1e-6, max_dd_pct)
     run_id = None
     if persist_run:
         run_id = persist_backtest_run(
@@ -1297,8 +1343,12 @@ def run_super_30k_115bbh_portfolio(
         "oos_pocket_inr": round(oos_pkt, 2),
         "green_years": green_years,
         "total_years": len(yrs_pkt),
+        "true_years": round(true_years, 4),
+        "cagr_pct": round(cagr_pct, 2),
+        "calmar_ratio": round(calmar_ratio, 3),
         "yearly_pocket": {str(k): round(v, 2) for k, v in sorted(yrs_pkt.items())},
         "metrics": metrics,
+        "trades": trades,
     }
 
 
