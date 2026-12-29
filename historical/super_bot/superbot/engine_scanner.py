@@ -134,11 +134,13 @@ class IntelligentScanner:
         return []
 
     def get_btc_macro_state(self, prefer_offline: bool = False) -> Dict[str, Any]:
-        df = load_candles("BTCUSDT", "1h", prefer_db=True).tail(250) if prefer_offline else self.fetch_live_candles("BTCUSDT", "1h", 250)
+        lim = max(250, int(RISK_CONFIG.scanner_lookback_bars))
+        df = load_candles("BTCUSDT", "1h", prefer_db=True).tail(lim) if prefer_offline else self.fetch_live_candles("BTCUSDT", "1h", lim)
         if len(df) < 55:
             return self.last_btc_regime
         ind = compute_full_indicators(df)
-        last = ind.iloc[-1]
+        # Strictly evaluate last COMPLETED 1h candle (iloc[-2]), never unclosed iloc[-1].
+        last = ind.iloc[-2] if len(ind) >= 2 else ind.iloc[-1]
         close = float(last["close"])
         ema50 = float(last["ema_slow"])
         ema200 = float(last["ema_trend"])
@@ -169,6 +171,7 @@ class IntelligentScanner:
 
     def _get_live_champion_dna(self) -> Dict[str, Any]:
         """Load active Champion DNA from `SELF_LEARNING_PORTFOLIO` (falls back to RUN_F2A1D804F92A defaults)."""
+        always_excluded = {"STRAT_TAOUSDT_4H_408B2917"}
         dna = {
             "adx_max": float(RISK_CONFIG.adx_max_cap),
             "rr_boost": float(RISK_CONFIG.rr_boost),
@@ -179,7 +182,7 @@ class IntelligentScanner:
             "rsi_l": float(RISK_CONFIG.rsi_long_ceil),
             "full_tp": False,
             "sort_cand": False,
-            "excluded_strategy_ids": [],
+            "excluded_strategy_ids": sorted(always_excluded),
         }
         conn = get_raw_connection()
         try:
@@ -194,6 +197,8 @@ class IntelligentScanner:
             pass
         finally:
             conn.close()
+        merged_excl = sorted(set(dna.get("excluded_strategy_ids") or []) | always_excluded)
+        dna["excluded_strategy_ids"] = merged_excl
         return dna
 
     def _get_validated_coin_strategies(
@@ -255,6 +260,9 @@ class IntelligentScanner:
                 if sort_cand:
                     for entry in by_coin.values():
                         entry["candidates"].sort(key=lambda x: x["oos_wr"] * x["oos_pf"], reverse=True)
+                        top = entry["candidates"][0]
+                        for k in ("strategy_id", "timeframe", "family", "version", "params", "oos_score", "oos_pf", "oos_expectancy", "oos_wr"):
+                            entry[k] = top[k]
                 ranked = sorted(by_coin.values(), key=lambda x: x["oos_wr"] * x["oos_pf"], reverse=True)
                 return ranked[:limit]
         finally:
@@ -273,10 +281,15 @@ class IntelligentScanner:
         full_tp = bool(champ_dna.get("full_tp", False))
         sort_cand = bool(champ_dna.get("sort_cand", False))
 
+        lookback = max(250, int(RISK_CONFIG.scanner_lookback_bars))
         btc_state = self.get_btc_macro_state(prefer_offline=prefer_offline)
         btc_df = load_candles("BTCUSDT", "1h", prefer_db=True).tail(100) if prefer_offline else self.fetch_live_candles("BTCUSDT", "1h", 100)
-        btc_ret = btc_df["close"].pct_change().dropna() if len(btc_df) > 20 else pd.Series(dtype=float)
-        btc4_df = load_candles("BTCUSDT", "4h", prefer_db=True).tail(250) if prefer_offline else self.fetch_live_candles("BTCUSDT", "4h", 250)
+        btc4_df = load_candles("BTCUSDT", "4h", prefer_db=True).tail(lookback) if prefer_offline else self.fetch_live_candles("BTCUSDT", "4h", lookback)
+        # Compute BTC correlation on MATCHED timeframes (4h vs 4h for 4h strategies, 1h vs 1h for 1h).
+        btc_ret_by_tf = {
+            "1h": btc_df["close"].pct_change().dropna() if len(btc_df) > 20 else pd.Series(dtype=float),
+            "4h": btc4_df["close"].pct_change().dropna() if len(btc4_df) > 20 else pd.Series(dtype=float),
+        }
         btc4_ind = compute_full_indicators(btc4_df).iloc[-2] if len(btc4_df) >= 210 else None
         btc1_ind = compute_full_indicators(btc_df).iloc[-2] if len(btc_df) >= 30 else None
         btc4_bull = bool(float(btc4_ind["close"]) > float(btc4_ind["ema_trend"]) and float(btc4_ind["atr_pct"]) >= 0.8) if btc4_ind is not None else True
@@ -301,8 +314,8 @@ class IntelligentScanner:
             for s in strats[:max_coins]:
                 c_sym, c_tf = s["coin_symbol"], s["timeframe"]
                 htf = "4h" if c_tf in ("15m", "1h") else "1d"
-                jobs.append((c_sym, c_tf, 250))
-                jobs.append((c_sym, htf, 60))
+                jobs.append((c_sym, c_tf, lookback))
+                jobs.append((c_sym, htf, 120))
             with ThreadPoolExecutor(max_workers=8) as pool:
                 futs = {(c_sym, t_f): pool.submit(self.fetch_live_candles, c_sym, t_f, lim) for (c_sym, t_f, lim) in set(jobs)}
                 for k, fut in futs.items():
@@ -312,24 +325,35 @@ class IntelligentScanner:
                         pass
 
         results = []
+        ind_cache: Dict[tuple, pd.DataFrame] = {}
         for s in strats[:max_coins]:
             coin = s["coin_symbol"]
             tf = s["timeframe"]
             p = s["params"]
-            df = load_candles(coin, tf, prefer_db=True).tail(250) if prefer_offline else prefetched.get((coin, tf), self.fetch_live_candles(coin, tf, 250))
+            df = load_candles(coin, tf, prefer_db=True).tail(lookback) if prefer_offline else prefetched.get((coin, tf), self.fetch_live_candles(coin, tf, lookback))
             if len(df) < 210:
                 continue
 
-            ind = compute_full_indicators(
-                df,
-                ema_fast=int(p.get("ema_fast", 9)),
-                ema_mid=int(p.get("ema_mid", 21)),
-                ema_slow=int(p.get("ema_slow", 50)),
-                ema_trend=int(p.get("ema_trend", 200)),
-                rsi_period=int(p.get("rsi_period", 14)),
-            )
+            def _get_ind_row(cp_map: Dict[str, Any]):
+                key = (
+                    coin, tf,
+                    int(cp_map.get("ema_fast", 9)),
+                    int(cp_map.get("ema_mid", 21)),
+                    int(cp_map.get("ema_slow", 50)),
+                    int(cp_map.get("ema_trend", 200)),
+                    int(cp_map.get("rsi_period", 14)),
+                )
+                if key not in ind_cache:
+                    ind_cache[key] = compute_full_indicators(
+                        df,
+                        ema_fast=key[2], ema_mid=key[3], ema_slow=key[4],
+                        ema_trend=key[5], rsi_period=key[6],
+                    )
+                cdf = ind_cache[key]
+                return cdf, (cdf.iloc[-2] if len(cdf) >= 2 else cdf.iloc[-1])
+
+            ind, row = _get_ind_row(p)
             # Evaluate on last COMPLETED bar (-2) for signal; track live bar close (-1) for display
-            row = ind.iloc[-2] if len(ind) >= 2 else ind.iloc[-1]
             live_c = float(ind.iloc[-1]["close"])
             o_px = float(row["open"])
             h_px = float(row["high"])
@@ -356,17 +380,18 @@ class IntelligentScanner:
                 slope_raw = float(np.polyfit(x_idx, slope_series.values.astype(float), 1)[0])
                 slope_pct = round((slope_raw / c) * 100.0, 2)
 
-            # Higher-timeframe (4h or 1d) trend context
+            # Higher-timeframe (4h or 1d) trend context — strictly CLOSED bar (iloc[-2]).
             htf_tf = "4h" if tf in ("15m", "1h") else "1d"
-            htf_df = load_candles(coin, htf_tf, prefer_db=True).tail(60) if prefer_offline else prefetched.get((coin, htf_tf), self.fetch_live_candles(coin, htf_tf, 60))
+            htf_df = load_candles(coin, htf_tf, prefer_db=True).tail(120) if prefer_offline else prefetched.get((coin, htf_tf), self.fetch_live_candles(coin, htf_tf, 120))
             htf_trend = "NEUTRAL"
-            if len(htf_df) >= 25:
+            if len(htf_df) >= 26:
                 htf_ind = compute_full_indicators(htf_df)
-                h_last = htf_ind.iloc[-1]
+                h_last = htf_ind.iloc[-2]
                 htf_trend = "BULLISH" if float(h_last["close"]) > float(h_last["ema_mid"]) else "BEARISH"
 
-            # Correlation with BTC
+            # Correlation with BTC on MATCHED timeframe (4h vs 4h / 1h vs 1h)
             btc_corr = 0.75
+            btc_ret = btc_ret_by_tf.get(tf, btc_ret_by_tf["4h"])
             if len(btc_ret) >= 30 and len(df) >= 35:
                 c_ret = df["close"].pct_change().dropna().tail(len(btc_ret))
                 min_len = min(len(btc_ret), len(c_ret))
@@ -375,51 +400,68 @@ class IntelligentScanner:
                     if not np.isnan(corr_val):
                         btc_corr = round(corr_val, 3)
 
-            # Evaluate Strategy 9 candidate pool for coin (first valid RSI 35-62 + BTC 4h/1h signal wins)
+            # Evaluate Strategy 9 candidate pool per strategy's OWN true indicators (no indicator sharing!).
+            # shield3_ok is gated by RISK_CONFIG.enable_shield3_filter (default False for D197 parity).
             signal_side = None
             wick_trap = False
             chosen_cand = s
             family = s.get("family") or p.get("family", "EMA_RSI_PULLBACK")
-            shield3_ok = (not (1.2 < vol_r <= 1.5)) and (body_ratio >= 0.25)
+            shield3_ok = (not RISK_CONFIG.enable_shield3_filter) or ((not (1.2 < vol_r <= 1.5)) and (body_ratio >= 0.25))
 
-            if 20.0 <= adx <= adx_max and vol_r >= max(float(p.get("min_vol_ratio", 1.1)), min_vol_port) and shield3_ok:
+            if 20.0 <= adx <= adx_max and vol_r >= min_vol_port and shield3_ok:
                 for cand in s.get("candidates", [s]):
                     cp = cand["params"]
                     cfam = cp.get("family", "EMA_RSI_PULLBACK")
                     smode = cp.get("side_mode", "BOTH")
-                    if vol_r < float(cp.get("min_vol_ratio", 1.1)) or adx < float(cp.get("min_adx", 18.0)):
+                    _, crow = _get_ind_row(cp)
+                    c_c = float(crow["close"])
+                    c_rsi = float(crow["rsi"])
+                    c_adx = float(crow["adx"])
+                    c_atr = float(crow["atr"])
+                    c_vr = float(crow["vol_ratio"])
+                    c_uw = float(crow["upper_wick_pct"])
+                    c_lw = float(crow["lower_wick_pct"])
+                    c_ef = float(crow["ema_fast"])
+                    c_em = float(crow["ema_mid"])
+                    c_et = float(crow["ema_trend"])
+                    c_mh = float(crow["macd_hist"])
+                    if np.isnan(c_rsi) or np.isnan(c_atr) or c_atr <= 0 or c_adx < 20.0 or c_adx > adx_max:
+                        continue
+                    if c_vr < max(float(cp.get("min_vol_ratio", 1.1)), min_vol_port) or c_adx < float(cp.get("min_adx", 18.0)):
                         continue
                     c_sig, c_trap = None, False
                     if cfam == "DONCHIAN_BREAKOUT":
-                        dh, dl = float(row["donchian_high_20"]), float(row["donchian_low_20"])
-                        if c > dh and cp["rsi_long_min"] <= rsi <= cp["rsi_long_max"] and (not cp.get("use_ema200", True) or c > et):
-                            c_sig, c_trap = "LONG", uw > float(cp.get("max_wick_ratio", 0.45))
-                        elif c < dl and cp["rsi_short_min"] <= rsi <= cp["rsi_short_max"] and (not cp.get("use_ema200", True) or c < et):
-                            c_sig, c_trap = "SHORT", lw > float(cp.get("max_wick_ratio", 0.45))
+                        dh, dl = float(crow["donchian_high_20"]), float(crow["donchian_low_20"])
+                        if c_c > dh and cp["rsi_long_min"] <= c_rsi <= cp["rsi_long_max"] and (not cp.get("use_ema200", True) or c_c > c_et):
+                            c_sig, c_trap = "LONG", c_uw > float(cp.get("max_wick_ratio", 0.45))
+                        elif c_c < dl and cp["rsi_short_min"] <= c_rsi <= cp["rsi_short_max"] and (not cp.get("use_ema200", True) or c_c < c_et):
+                            c_sig, c_trap = "SHORT", c_lw > float(cp.get("max_wick_ratio", 0.45))
                     elif cfam == "MEAN_REVERSION_RSI":
-                        if (not cp.get("use_ema200", True) or c > et) and cp["rsi_long_min"] <= rsi <= cp["rsi_long_max"]:
-                            c_sig, c_trap = "LONG", lw > float(cp.get("max_wick_ratio", 0.45))
-                        elif (not cp.get("use_ema200", True) or c < et) and cp["rsi_short_min"] <= rsi <= cp["rsi_short_max"]:
-                            c_sig, c_trap = "SHORT", uw > float(cp.get("max_wick_ratio", 0.45))
+                        if (not cp.get("use_ema200", True) or c_c > c_et) and cp["rsi_long_min"] <= c_rsi <= cp["rsi_long_max"]:
+                            c_sig, c_trap = "LONG", c_lw > float(cp.get("max_wick_ratio", 0.45))
+                        elif (not cp.get("use_ema200", True) or c_c < c_et) and cp["rsi_short_min"] <= c_rsi <= cp["rsi_short_max"]:
+                            c_sig, c_trap = "SHORT", c_uw > float(cp.get("max_wick_ratio", 0.45))
                     else:
-                        bull_ema = (ef > em) and (c >= em * 0.992) and (not cp.get("use_ema200", True) or c > et)
-                        bear_ema = (ef < em) and (c <= em * 1.008) and (not cp.get("use_ema200", True) or c < et)
+                        bull_ema = (c_ef > c_em) and (c_c >= c_em * 0.992) and (not cp.get("use_ema200", True) or c_c > c_et)
+                        bear_ema = (c_ef < c_em) and (c_c <= c_em * 1.008) and (not cp.get("use_ema200", True) or c_c < c_et)
                         if cp.get("use_macd_confirm", False):
-                            bull_ema = bull_ema and macd_h > 0
-                            bear_ema = bear_ema and macd_h < 0
-                        if bull_ema and cp["rsi_long_min"] <= rsi <= cp["rsi_long_max"]:
-                            c_sig, c_trap = "LONG", uw > float(cp.get("max_wick_ratio", 0.45))
-                        elif bear_ema and cp["rsi_short_min"] <= rsi <= cp["rsi_short_max"]:
-                            c_sig, c_trap = "SHORT", lw > float(cp.get("max_wick_ratio", 0.45))
+                            bull_ema = bull_ema and c_mh > 0
+                            bear_ema = bear_ema and c_mh < 0
+                        if bull_ema and cp["rsi_long_min"] <= c_rsi <= cp["rsi_long_max"]:
+                            c_sig, c_trap = "LONG", c_uw > float(cp.get("max_wick_ratio", 0.45))
+                        elif bear_ema and cp["rsi_short_min"] <= c_rsi <= cp["rsi_short_max"]:
+                            c_sig, c_trap = "SHORT", c_lw > float(cp.get("max_wick_ratio", 0.45))
 
-                    if c_sig == "LONG" and (smode == "SHORT_ONLY" or rsi > rsi_l_ceil or not btc4_bull or not btc1_bull):
+                    if c_sig == "LONG" and (smode == "SHORT_ONLY" or c_rsi > rsi_l_ceil or not btc4_bull or not btc1_bull):
                         c_sig = None
-                    elif c_sig == "SHORT" and (smode == "LONG_ONLY" or rsi < rsi_s_floor or not btc4_bear or not btc1_bear):
+                    elif c_sig == "SHORT" and (smode == "LONG_ONLY" or c_rsi < rsi_s_floor or not btc4_bear or not btc1_bear):
                         c_sig = None
                     if c_sig:
                         signal_side, wick_trap, chosen_cand = c_sig, c_trap, cand
                         p = cp
                         family = cfam
+                        rsi, adx, atr, vol_r, uw, lw = c_rsi, c_adx, c_atr, c_vr, c_uw, c_lw
+                        ef, em, et, macd_h = c_ef, c_em, c_et, c_mh
                         break
 
             base_sl = (atr * float(p.get("atr_sl_mult", 2.0))) if p.get("sl_mode") == "ATR" else (live_c * float(p.get("sl_pct", 0.02)))

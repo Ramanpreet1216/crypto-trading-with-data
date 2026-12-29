@@ -1,7 +1,7 @@
 """Configurable Indian Crypto Futures Financial & Tax Accounting Engine."""
 from datetime import datetime
 from typing import Dict, Any, List
-from superbot.settings import ACCOUNTING_CONFIG, AccountingConfig
+from superbot.settings import ACCOUNTING_CONFIG, AccountingConfig, get_funding_interval_hours
 
 
 def get_indian_fiscal_year(dt: datetime) -> str:
@@ -21,6 +21,8 @@ def compute_trade_costs(
     holding_hours: float,
     cfg: AccountingConfig = ACCOUNTING_CONFIG,
     use_maker: bool = False,
+    coin_symbol: str = "",
+    funding_interval_hours: float = 0.0,
 ) -> Dict[str, float]:
     """
     Compute exact per-trade gross PnL, exchange fees, 18% GST on fees,
@@ -39,8 +41,10 @@ def compute_trade_costs(
     exchange_fee_inr = notional_inr * (fee_rate * 2.0)
     gst_inr = exchange_fee_inr * cfg.gst_on_fee_rate
 
-    funding_periods = max(0, int(holding_hours // 8.0))
-    funding_inr = notional_inr * cfg.funding_rate_8h * funding_periods
+    f_interval = float(funding_interval_hours) if funding_interval_hours > 0 else get_funding_interval_hours(coin_symbol)
+    funding_periods = max(0, int(holding_hours // f_interval))
+    # cfg.funding_rate_8h is the 8h equivalent rate; scale proportionally for 4h/1h settlement coins.
+    funding_inr = notional_inr * cfg.funding_rate_8h * (f_interval / 8.0) * funding_periods
 
     # Cash profit/loss before annual income tax estimate
     cash_pnl_before_tax = raw_gross_pnl - slippage_inr - exchange_fee_inr - gst_inr - funding_inr

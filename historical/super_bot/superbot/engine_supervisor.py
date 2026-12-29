@@ -117,17 +117,20 @@ class IndependentSupervisor:
             return False, msg, {}
 
         # 5. Higher-Timeframe & BTC Macro Regime Conflict Check
+        # Note: 1d EMA21 HTF veto is gated by RISK_CONFIG.enforce_htf_ema21_veto (default False)
+        # so live execution matches the D197/R231 backtest (it previously vetoed -84.6% of net profit).
         htf = proposal.get("htf_trend", "NEUTRAL")
         btc_reg = proposal.get("btc_regime", "NEUTRAL")
         btc_corr = abs(float(proposal.get("btc_correlation", 0.7)))
-        if side == "LONG" and htf == "BEARISH":
-            msg = f"VETO: Higher-timeframe trend is BEARISH against LONG proposal on {coin}."
-            self._log_risk_event(mode, "INFO", coin, "VETO_HTF_CONFLICT", msg, {"htf": htf})
-            return False, msg, {}
-        if side == "SHORT" and htf == "BULLISH":
-            msg = f"VETO: Higher-timeframe trend is BULLISH against SHORT proposal on {coin}."
-            self._log_risk_event(mode, "INFO", coin, "VETO_HTF_CONFLICT", msg, {"htf": htf})
-            return False, msg, {}
+        if RISK_CONFIG.enforce_htf_ema21_veto:
+            if side == "LONG" and htf == "BEARISH":
+                msg = f"VETO: Higher-timeframe trend is BEARISH against LONG proposal on {coin}."
+                self._log_risk_event(mode, "INFO", coin, "VETO_HTF_CONFLICT", msg, {"htf": htf})
+                return False, msg, {}
+            if side == "SHORT" and htf == "BULLISH":
+                msg = f"VETO: Higher-timeframe trend is BULLISH against SHORT proposal on {coin}."
+                self._log_risk_event(mode, "INFO", coin, "VETO_HTF_CONFLICT", msg, {"htf": htf})
+                return False, msg, {}
         if btc_corr >= 0.55 and coin != "BTCUSDT":
             if side == "LONG" and btc_reg == "BEARISH":
                 msg = f"VETO: High BTC correlation ({btc_corr:.2f}) while BTC regime is BEARISH."

@@ -68,8 +68,8 @@ strategies_table = Table(
 strategy_parameters_table = Table(
     "strategy_parameters", metadata,
     Column("param_id", Integer, primary_key=True, autoincrement=True),
-    Column("strategy_id", String(64), nullable=False, index=True),
-    Column("param_hash", String(64), unique=True, nullable=False),
+    Column("strategy_id", String(64), unique=True, nullable=False),
+    Column("param_hash", String(64), nullable=False, index=True),
     Column("params_json", Text, nullable=False),
     Column("created_at", DateTime, nullable=False),
 )
@@ -575,6 +575,23 @@ def init_schema() -> dict:
                 "WHERE initial_stop_loss IS NULL"
             )
         )
+
+        # Non-destructive migration: allow reused param_hash across different coins/TFs
+        # so optimizer.py INSERT IGNORE never silently orphans strategies.
+        sp_indexes = conn.execute(text("SHOW INDEX FROM strategy_parameters")).fetchall()
+        unique_ph_idx = {r[2] for r in sp_indexes if r[4] == "param_hash" and int(r[1]) == 0}
+        for idx_name in unique_ph_idx:
+            conn.execute(text(f"ALTER TABLE strategy_parameters DROP INDEX `{idx_name}`"))
+            conn.execute(text("ALTER TABLE strategy_parameters ADD INDEX idx_param_hash (param_hash)"))
+            print(f"[DB] Converted unique strategy_parameters.{idx_name} to non-unique index.")
+        unique_sid_idx = {r[2] for r in sp_indexes if r[4] == "strategy_id" and int(r[1]) == 0}
+        if not unique_sid_idx:
+            dup_sids = conn.execute(
+                text("SELECT COUNT(*) FROM (SELECT strategy_id FROM strategy_parameters GROUP BY strategy_id HAVING COUNT(*) > 1) d")
+            ).scalar()
+            if int(dup_sids or 0) == 0:
+                conn.execute(text("ALTER TABLE strategy_parameters ADD UNIQUE INDEX uq_strategy_id (strategy_id)"))
+                print("[DB] Added unique index uq_strategy_id on strategy_parameters.strategy_id.")
 
         # Insert default system settings without overwriting existing values.
         for k, v, desc in defaults:

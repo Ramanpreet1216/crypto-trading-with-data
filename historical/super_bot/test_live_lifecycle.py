@@ -443,15 +443,17 @@ def test_10_flask_apis_clean():
         assert resp.status_code == 200, f"GET {ep} returned {resp.status_code}"
     ov = client.get("/api/overview").get_json()
     assert ov["dry_run"] is True and ov["live_enabled"] is False
-    assert ov["sizing_mode"] == "CONST_RISK" and ov["risk_per_trade_pct"] == 0.07
-    assert ov["const_risk_margin_cap_pct"] == 0.35 and ov["reserve_pct"] == 0.30
+    assert ov["sizing_mode"] == "CONST_RISK" and ov["risk_per_trade_pct"] == 0.05
+    assert ov["const_risk_margin_cap_pct"] == 0.30 and ov["reserve_pct"] == 0.30
     assert ov["be_min_profit_pct"] == 0.0040 and ov["use_maker_tp"] is False
+    assert ov["enable_shield3_filter"] is False and ov["enforce_htf_ema21_veto"] is False
+    assert ov["auto_optimize_champion_dna"] is False and ov["scanner_lookback_bars"] >= 600
     assert ov["sol_tao_live_leverage"] == 5.0
     print("   OK: All Flask dashboard endpoints returned 200 OK cleanly.")
 
 
 def test_11_diamond_const_risk_and_be_floor(exe: ExecutionManager):
-    print("[11/11] Testing Diamond Core: monotonic 5x SOL/TAO, CONST_RISK 7% (35c/30r), & E5 (+0.40%) BE floor...")
+    print("[11/12] Testing Diamond Core: monotonic 5x SOL/TAO, CONST_RISK 5% (30c/30r), & E5 (+0.40%) BE floor...")
     from superbot.settings import get_live_tiered_leverage, get_coindcx_safe_leverage
 
     # 1. Monotonic leverage / notional check across Rs 3K -> Rs 5L (zero ₹50K/₹1L cliff!) + lowercase safety
@@ -465,22 +467,22 @@ def test_11_diamond_const_risk_and_be_floor(exe: ExecutionManager):
         assert m * lev_sol >= prev_notional, f"Notional dropped at margin={m}!"
         prev_notional = m * lev_sol
 
-    # 2. CONST_RISK 7% sizing checks (with LIVE_TRADING_APPROVED simulated via mode='LIVE' on supervisor only — no real order!)
+    # 2. CONST_RISK 5% sizing checks (30% cap / 30% reserve) on supervisor only — no real order!
     sup = IndependentSupervisor()
-    # ETH 2% SL @ 10x -> raw=17,500 == 35% cap on 50K
+    # ETH 2% SL @ 10x -> raw = 2500 / (0.02*10) = 12,500 (<= 30% cap 15,000 on 50K)
     eth_p = _make_proposal("ETHUSDT", "LONG", 2000.0, 1960.0, 2120.0, 1.0)
     ok_e, msg_e, sz_e = sup.validate_trade(eth_p, [], 50000.0, 0.0, 50000.0, mode="LIVE")
-    assert ok_e and sz_e["leverage"] == 10.0 and sz_e["margin_inr"] == 17500.0 and sz_e["sizing_mode"] == "CONST_RISK", f"ETH fail: {ok_e} {msg_e} {sz_e}"
+    assert ok_e and sz_e["leverage"] == 10.0 and sz_e["margin_inr"] == 12500.0 and sz_e["sizing_mode"] == "CONST_RISK", f"ETH fail: {ok_e} {msg_e} {sz_e}"
 
-    # SOL 4.5% SL @ 5x -> raw = 3500 / (0.045*5) = 15,555 -> floored to 15,500
+    # SOL 4.5% SL @ 5x -> raw = 2500 / (0.045*5) = 11,111 -> floored to 11,100
     sol_p = _make_proposal("SOLUSDT", "SHORT", 100.0, 104.5, 86.0, 1.0)
     ok_s, msg_s, sz_s = sup.validate_trade(sol_p, [], 50000.0, 0.0, 50000.0, mode="LIVE")
-    assert ok_s and sz_s["leverage"] == 5.0 and sz_s["margin_inr"] == 15500.0, f"SOL fail: {ok_s} {msg_s} {sz_s}"
+    assert ok_s and sz_s["leverage"] == 5.0 and sz_s["margin_inr"] == 11100.0, f"SOL fail: {ok_s} {msg_s} {sz_s}"
 
-    # AAVE 6% SL @ 10x -> raw = 3500 / (0.06*10) = 5,833 -> floored to 5,800
+    # AAVE 6% SL @ 10x -> raw = 2500 / (0.06*10) = 4,166 -> floored to 4,100
     aave_p = _make_proposal("AAVEUSDT", "SHORT", 100.0, 106.0, 82.0, 1.0)
     ok_a, msg_a, sz_a = sup.validate_trade(aave_p, [], 50000.0, 0.0, 50000.0, mode="LIVE")
-    assert ok_a and sz_a["leverage"] == 10.0 and sz_a["margin_inr"] == 5800.0, f"AAVE fail: {ok_a} {msg_a} {sz_a}"
+    assert ok_a and sz_a["leverage"] == 10.0 and sz_a["margin_inr"] == 4100.0, f"AAVE fail: {ok_a} {msg_a} {sz_a}"
 
     # Partial-margin clamp at 30% reserve: 50K wallet => 35K usable; if 25K already deployed, only 10K left!
     open_25k = [{"coin_symbol": "AAVEUSDT", "side": "LONG", "margin_inr": 25000.0}]
@@ -513,7 +515,56 @@ def test_11_diamond_const_risk_and_be_floor(exe: ExecutionManager):
     pos_a = next(p for p in exe.get_open_positions() if p["position_id"] == pid_a)
     assert pos_a["breakeven_locked"] and abs(float(pos_a["stop_loss"]) - 100.60) < 1e-6, f"Expected 100.60 (+0.10R), got {pos_a['stop_loss']}"
     exe.close_position_manual(pid_a)
-    print("   OK: Monotonic 5x, CONST_RISK 7% sizing/clamp, and E5 (+0.40%) BE floor verified.")
+    print("   OK: Monotonic 5x, CONST_RISK 5% sizing/clamp, and E5 (+0.40%) BE floor verified.")
+
+
+def test_12_parity_fixes_and_auto_tuner_freeze():
+    print("[12/12] Testing parity fixes (HTF veto off, auto-tuner frozen, 4h TAO funding, DB param_hash non-unique)...")
+    from superbot.accounting import compute_trade_costs
+    from superbot.engine_evolution import StrategyEvolutionEngine
+    from superbot.settings import get_funding_interval_hours, RISK_CONFIG
+
+    # 1. HTF 1d EMA21 veto disabled by default -> supervisor must NOT veto SHORT on BULLISH htf_trend!
+    assert RISK_CONFIG.enforce_htf_ema21_veto is False
+    assert RISK_CONFIG.enable_shield3_filter is False
+    sup = IndependentSupervisor()
+    p_short = _make_proposal("ETHUSDT", "SHORT", 2000.0, 2060.0, 1820.0, 1.0)
+    p_short["htf_trend"] = "BULLISH"
+    ok_htf, msg_htf, _ = sup.validate_trade(p_short, [], 50000.0, 0.0, 50000.0, mode="LIVE")
+    assert ok_htf, f"HTF EMA21 veto wrongly blocked trade: {msg_htf}"
+
+    # 2. Auto-optimizer 24/7 champion_dna mutation MUST stay frozen
+    assert RISK_CONFIG.auto_optimize_champion_dna is False
+    evo_res = StrategyEvolutionEngine().run_portfolio_mistake_evolution()
+    assert evo_res.get("status") == "FROZEN" and evo_res.get("promoted_run_id") is None, f"Auto-tuner not frozen: {evo_res}"
+
+    # 3. Per-coin funding intervals: TAO = 4h (2x more settlements, half rate each = same total at 8h), ETH = 8h
+    assert get_funding_interval_hours("TAOUSDT") == 4.0
+    assert get_funding_interval_hours("ETHUSDT") == 8.0
+    c_tao_4h = compute_trade_costs("LONG", 100.0, 100.0, 10000.0, 5.0, 4.0, coin_symbol="TAOUSDT")
+    c_eth_4h = compute_trade_costs("LONG", 100.0, 100.0, 10000.0, 5.0, 4.0, coin_symbol="ETHUSDT")
+    assert c_tao_4h["funding_inr"] > 0.0 and c_eth_4h["funding_inr"] == 0.0, f"4h funding mismatch: tao={c_tao_4h} eth={c_eth_4h}"
+
+    # 4. Verify TAO 408B2917 is permanently excluded (while TAO coin stays active with its 2 good strategies!)
+    dna_live = IntelligentScanner()._get_live_champion_dna()
+    assert "STRAT_TAOUSDT_4H_408B2917" in dna_live.get("excluded_strategy_ids", []), f"TAO 408B2917 not excluded: {dna_live}"
+    assert "STRAT_TAOUSDT_4H_A79FD658" not in dna_live.get("excluded_strategy_ids", [])
+    assert "STRAT_TAOUSDT_4H_CD03B27E" not in dna_live.get("excluded_strategy_ids", [])
+
+    # 5. DB strategy_parameters param_hash MUST NOT be UNIQUE (prevents silent orphaned strategies!)
+    init_schema()
+    conn = get_raw_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SHOW INDEX FROM strategy_parameters")
+            idx_rows = cur.fetchall()
+            uniq_ph = [r for r in idx_rows if r[4] == "param_hash" and int(r[1]) == 0]
+            assert not uniq_ph, f"strategy_parameters.param_hash is still UNIQUE: {uniq_ph}"
+            uniq_sid = [r for r in idx_rows if r[4] == "strategy_id" and int(r[1]) == 0]
+            assert uniq_sid, "strategy_parameters.strategy_id must be UNIQUE!"
+    finally:
+        conn.close()
+    print("   OK: All parity guards, auto-tuner freeze, 4h TAO funding, and DB index migration verified.")
 
 
 def main():
@@ -530,7 +581,8 @@ def main():
         test_9_supervisor_and_scanner_parity()
         test_10_flask_apis_clean()
         test_11_diamond_const_risk_and_be_floor(exe)
-        print("\nALL 11 LIFECYCLE TEST SUITES PASSED 100%!")
+        test_12_parity_fixes_and_auto_tuner_freeze()
+        print("\nALL 12 LIFECYCLE & PARITY TEST SUITES PASSED 100%!")
     finally:
         _cleanup_test_rows()
 

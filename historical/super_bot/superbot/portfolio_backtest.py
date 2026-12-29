@@ -108,7 +108,8 @@ def _try_bar_exit(
 
         be_pct_floor = float(pos.get("be_min_profit_pct", 0.0))
         be_offset = max(rd * 0.10, pos["entry_px"] * be_pct_floor)
-        for _, b_hi, b_lo, b_cl in ltf_15m_bars:
+        exit_ts_actual = ts
+        for b_ts, b_hi, b_lo, b_cl in ltf_15m_bars:
             if side == "LONG":
                 if b_hi > pos["mfe_px"]:
                     pos["mfe_px"] = b_hi
@@ -123,6 +124,7 @@ def _try_bar_exit(
                         is_amb = hit_sl_b and hit_tp_b
                         exit_px = pos["sl_px"] if hit_sl_b else pos["tp_px"]
                         exit_reason = ("PROFIT_LOCK_40" if pos.get("s3_active") else ("BREAKEVEN_LOCK" if pos.get("be_active") else "SL_HIT")) if hit_sl_b else "TP_HIT"
+                        exit_ts_actual = int(b_ts)
                         break
                 elif not pos.get("be_active"):
                     hit_hard = b_lo <= hard_sl
@@ -133,16 +135,19 @@ def _try_bar_exit(
                         exit_px = hard_sl
                         exit_reason = "SL_HIT"
                         is_amb = hit_tp_b
+                        exit_ts_actual = int(b_ts)
                         break
                     if hit_tp_b:
                         hit_tp = True
                         exit_px = pos["tp_px"]
                         exit_reason = "TP_HIT"
+                        exit_ts_actual = int(b_ts)
                         break
                     if hit_close_sl:
                         hit_sl = True
                         exit_px = b_cl
                         exit_reason = "SL_HIT"
+                        exit_ts_actual = int(b_ts)
                         break
                 else:
                     hit_sl_b = b_lo <= pos["sl_px"]
@@ -153,6 +158,7 @@ def _try_bar_exit(
                         is_amb = hit_sl_b and hit_tp_b
                         exit_px = pos["sl_px"] if hit_sl_b else pos["tp_px"]
                         exit_reason = ("PROFIT_LOCK_40" if pos.get("s3_active") else "BREAKEVEN_LOCK") if hit_sl_b else "TP_HIT"
+                        exit_ts_actual = int(b_ts)
                         break
                 fav_max = pos["mfe_px"] - pos["entry_px"]
                 if rd > 0 and be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
@@ -162,6 +168,12 @@ def _try_bar_exit(
                     pos["sl_px"] = max(pos["sl_px"], pos["entry_px"] + tp_dist * s3_lock)
                     pos["be_active"] = True
                     pos["s3_active"] = True
+                if strict_15m_sl and tr_m > 0 and b_cl > 0 and not np.isnan(atr_v):
+                    cand = b_cl - atr_v * tr_m
+                    if cand > pos["sl_px"]:
+                        pos["sl_px"] = cand
+                        if pos["sl_px"] > pos["entry_px"]:
+                            pos["be_active"] = True
             else:
                 if b_lo < pos["mfe_px"]:
                     pos["mfe_px"] = b_lo
@@ -176,6 +188,7 @@ def _try_bar_exit(
                         is_amb = hit_sl_b and hit_tp_b
                         exit_px = pos["sl_px"] if hit_sl_b else pos["tp_px"]
                         exit_reason = ("PROFIT_LOCK_40" if pos.get("s3_active") else ("BREAKEVEN_LOCK" if pos.get("be_active") else "SL_HIT")) if hit_sl_b else "TP_HIT"
+                        exit_ts_actual = int(b_ts)
                         break
                 elif not pos.get("be_active"):
                     hit_hard = b_hi >= hard_sl
@@ -186,16 +199,19 @@ def _try_bar_exit(
                         exit_px = hard_sl
                         exit_reason = "SL_HIT"
                         is_amb = hit_tp_b
+                        exit_ts_actual = int(b_ts)
                         break
                     if hit_tp_b:
                         hit_tp = True
                         exit_px = pos["tp_px"]
                         exit_reason = "TP_HIT"
+                        exit_ts_actual = int(b_ts)
                         break
                     if hit_close_sl:
                         hit_sl = True
                         exit_px = b_cl
                         exit_reason = "SL_HIT"
+                        exit_ts_actual = int(b_ts)
                         break
                 else:
                     hit_sl_b = b_hi >= pos["sl_px"]
@@ -206,6 +222,7 @@ def _try_bar_exit(
                         is_amb = hit_sl_b and hit_tp_b
                         exit_px = pos["sl_px"] if hit_sl_b else pos["tp_px"]
                         exit_reason = ("PROFIT_LOCK_40" if pos.get("s3_active") else "BREAKEVEN_LOCK") if hit_sl_b else "TP_HIT"
+                        exit_ts_actual = int(b_ts)
                         break
                 fav_max = pos["entry_px"] - pos["mfe_px"]
                 if rd > 0 and be_r > 0 and not pos.get("be_active") and fav_max >= rd * be_r:
@@ -215,9 +232,16 @@ def _try_bar_exit(
                     pos["sl_px"] = min(pos["sl_px"], pos["entry_px"] - tp_dist * s3_lock)
                     pos["be_active"] = True
                     pos["s3_active"] = True
+                if strict_15m_sl and tr_m > 0 and b_cl > 0 and not np.isnan(atr_v):
+                    cand = b_cl + atr_v * tr_m
+                    if cand < pos["sl_px"]:
+                        pos["sl_px"] = cand
+                        if pos["sl_px"] < pos["entry_px"]:
+                            pos["be_active"] = True
 
         if not hit_sl and not hit_tp:
             return False, wallet, peak_wallet, max_dd_inr, max_dd_pct
+        ts_exit = exit_ts_actual
         # Fall through to shared trade close accounting below using exit_px, exit_reason, is_amb
     else:
         if side == "LONG":
@@ -279,8 +303,9 @@ def _try_bar_exit(
         is_amb = hit_sl and hit_tp
         exit_px = pos["sl_px"] if hit_sl else pos["tp_px"]
         exit_reason = ("PROFIT_LOCK_40" if pos.get("s3_active") else ("BREAKEVEN_LOCK" if pos.get("be_active") else "SL_HIT")) if hit_sl else "TP_HIT"
+        ts_exit = ts
 
-    hold_hrs = max(0.0, (ts - pos["entry_ts"]) / 3_600_000.0)
+    hold_hrs = max(0.0, (ts_exit - pos["entry_ts"]) / 3_600_000.0)
     costs = compute_trade_costs(
         side=side,
         entry_price=pos["entry_px"],
@@ -289,6 +314,7 @@ def _try_bar_exit(
         leverage=pos["leverage"],
         holding_hours=hold_hrs,
         cfg=acct_cfg,
+        coin_symbol=sym,
     )
     cash_net = costs["cash_pnl_before_tax_inr"]
     tax_est = round(max(0.0, costs["raw_gross_pnl_inr"]) * 0.312, 2) if tax_per_trade_115bbh else 0.0
@@ -315,8 +341,8 @@ def _try_bar_exit(
         "signal_candle_ts": pos["sig_ts"],
         "entry_ts": pos["entry_ts"],
         "entry_dt": datetime.fromtimestamp(pos["entry_ts"] / 1000.0, tz=timezone.utc).replace(tzinfo=None),
-        "exit_ts": ts,
-        "exit_dt": datetime.fromtimestamp(ts / 1000.0, tz=timezone.utc).replace(tzinfo=None),
+        "exit_ts": ts_exit,
+        "exit_dt": datetime.fromtimestamp(ts_exit / 1000.0, tz=timezone.utc).replace(tzinfo=None),
         "side": side,
         "margin_inr": pos["margin_inr"],
         "leverage": pos["leverage"],
@@ -1102,23 +1128,44 @@ def run_super_30k_115bbh_portfolio(
         if len(df) < 220:
             continue
         if sym not in streams:
+            ind_key0 = (
+                int(p.get("ema_fast", 9)), int(p.get("ema_mid", 21)),
+                int(p.get("ema_slow", 50)), int(p.get("ema_trend", 200)),
+                int(p.get("rsi_period", 14)),
+            )
             ind = compute_full_indicators(
                 df,
-                ema_fast=int(p.get("ema_fast", 9)), ema_mid=int(p.get("ema_mid", 21)),
-                ema_slow=int(p.get("ema_slow", 50)), ema_trend=int(p.get("ema_trend", 200)),
-                rsi_period=int(p.get("rsi_period", 14)),
+                ema_fast=ind_key0[0], ema_mid=ind_key0[1],
+                ema_slow=ind_key0[2], ema_trend=ind_key0[3],
+                rsi_period=ind_key0[4],
             ).iloc[205:].reset_index(drop=True)
             ts_arr = ind["timestamp"].to_numpy(dtype=np.int64)
             all_ts.update(ts_arr.tolist())
+            arr0 = {col: ind[col].to_numpy(dtype=np.float64) for col in cols_needed}
             streams[sym] = {
                 "ts": ts_arr,
-                "arr": {col: ind[col].to_numpy(dtype=np.float64) for col in cols_needed},
+                "arr": arr0,
+                "arr_by_key": {ind_key0: arr0},
+                "df_raw": df,
                 "ts_to_idx": {int(t): i for i, t in enumerate(ts_arr)},
                 "cands": [],
             }
+        ind_key = (
+            int(p.get("ema_fast", 9)), int(p.get("ema_mid", 21)),
+            int(p.get("ema_slow", 50)), int(p.get("ema_trend", 200)),
+            int(p.get("rsi_period", 14)),
+        )
+        if ind_key not in streams[sym]["arr_by_key"]:
+            ind_k = compute_full_indicators(
+                streams[sym]["df_raw"],
+                ema_fast=ind_key[0], ema_mid=ind_key[1],
+                ema_slow=ind_key[2], ema_trend=ind_key[3],
+                rsi_period=ind_key[4],
+            ).iloc[205:].reset_index(drop=True)
+            streams[sym]["arr_by_key"][ind_key] = {col: ind_k[col].to_numpy(dtype=np.float64) for col in cols_needed}
         streams[sym]["cands"].append({
             "strategy_id": sid, "version": int(ver), "family": fam, "params": p,
-            "wr": float(wr), "pf": float(pf),
+            "wr": float(wr), "pf": float(pf), "ind_key": ind_key,
         })
 
     if extra_coin_candidates:
@@ -1226,21 +1273,22 @@ def run_super_30k_115bbh_portfolio(
                 continue
             k = idx - 1
             a = st["arr"]
-            adx_v, atr_v, rsi_v, vol_v = float(a["adx"][k]), float(a["atr"][k]), float(a["rsi"][k]), float(a["vol_ratio"][k])
-            if np.isnan(atr_v) or atr_v <= 0 or adx_v < 20.0 or adx_v > adx_max:
-                continue
-            if min_vol_ratio_port > 0 and vol_v < min_vol_ratio_port:
-                continue
             cands_iter = sorted(st["cands"], key=lambda x: x["wr"] * x["pf"], reverse=True) if sort_cand_by_score else st["cands"]
             for cfg in cands_iter:
-                s = _eval_candidate_signal(cfg, a, k)
+                ca = st["arr_by_key"][cfg["ind_key"]] if ("arr_by_key" in st and "ind_key" in cfg) else a
+                c_adx, c_atr, c_rsi, c_vol = float(ca["adx"][k]), float(ca["atr"][k]), float(ca["rsi"][k]), float(ca["vol_ratio"][k])
+                if np.isnan(c_atr) or c_atr <= 0 or c_adx < 20.0 or c_adx > adx_max:
+                    continue
+                if min_vol_ratio_port > 0 and c_vol < min_vol_ratio_port:
+                    continue
+                s = _eval_candidate_signal(cfg, ca, k)
                 if not s:
                     continue
-                if s == "LONG" and (not btc_b or not b1_bull or rsi_v > rsi_long_ceil):
+                if s == "LONG" and (not btc_b or not b1_bull or c_rsi > rsi_long_ceil):
                     continue
-                if s == "SHORT" and (btc_b or not b1_bear or rsi_v < rsi_short_floor):
+                if s == "SHORT" and (btc_b or not b1_bear or c_rsi < rsi_short_floor):
                     continue
-                eligible.append((cfg["wr"] * cfg["pf"], sym, st, idx, k, cfg, s, atr_v, adx_v, rsi_v))
+                eligible.append((cfg["wr"] * cfg["pf"], sym, st, idx, k, cfg, s, c_atr, c_adx, c_rsi))
                 break
 
         if sort_by_score:

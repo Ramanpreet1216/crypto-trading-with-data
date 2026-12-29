@@ -501,6 +501,10 @@ def api_overview():
         "reserve_pct": RISK_CONFIG.reserve_pct,
         "be_min_profit_pct": RISK_CONFIG.be_min_profit_pct,
         "use_maker_tp": RISK_CONFIG.use_maker_tp,
+        "enable_shield3_filter": RISK_CONFIG.enable_shield3_filter,
+        "enforce_htf_ema21_veto": RISK_CONFIG.enforce_htf_ema21_veto,
+        "auto_optimize_champion_dna": RISK_CONFIG.auto_optimize_champion_dna,
+        "scanner_lookback_bars": RISK_CONFIG.scanner_lookback_bars,
         "live_max_leverage_cap": get_live_max_leverage_cap(),
         "sol_tao_live_leverage": get_live_tiered_leverage("SOLUSDT", 10000.0, get_live_max_leverage_cap()),
         "accounting": {

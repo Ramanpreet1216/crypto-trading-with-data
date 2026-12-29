@@ -543,6 +543,14 @@ class StrategyEvolutionEngine:
            with IS > ₹2L, OOS > ₹1.5L, PF >= 2.50, WR >= 62%, and >= 8/9 green years.
         """
         from superbot.portfolio_backtest import run_super_30k_115bbh_portfolio
+        from superbot.settings import RISK_CONFIG
+
+        if not RISK_CONFIG.auto_optimize_champion_dna:
+            return {
+                "status": "FROZEN",
+                "reason": "AUTO_OPTIMIZE_CHAMPION_DNA=False — 24/7 live champion_dna mutation paused to prevent in-sample curve-fitting.",
+                "promoted_run_id": None,
+            }
 
         now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
         conn = get_raw_connection()

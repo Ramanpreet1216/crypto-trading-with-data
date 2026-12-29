@@ -193,14 +193,16 @@ class UnifiedSuperBot:
 
         def _worker():
             try:
-                self._log_live_activity("PORTFOLIO_AUDIT", "Auditing Strategy 13 / Champion mistakes & testing <=₹25k CoinDCX-Real portfolio fixes...")
                 p_res = self.evolution.run_portfolio_mistake_evolution(n_candidates=2)
-                champ = p_res.get("champion") or {}
-                prom = p_res.get("promoted_run_id")
-                self._log_live_activity(
-                    "PORTFOLIO_DONE",
-                    f"Tested 2 portfolio variants (Total={p_res.get('trials_run_total',0)}) | Champion: {champ.get('run_id')} (+₹{float(champ.get('net_inr',0)):,.0f}) | Promoted: {prom or 'No beat yet'}",
-                )
+                if p_res.get("status") == "FROZEN":
+                    self._log_live_activity("PORTFOLIO_FROZEN", "24/7 champion_dna auto-mutation paused (AUTO_OPTIMIZE_CHAMPION_DNA=False).")
+                else:
+                    champ = p_res.get("champion") or {}
+                    prom = p_res.get("promoted_run_id")
+                    self._log_live_activity(
+                        "PORTFOLIO_DONE",
+                        f"Tested 2 portfolio variants (Total={p_res.get('trials_run_total',0)}) | Champion: {champ.get('run_id')} (+₹{float(champ.get('net_inr',0)):,.0f}) | Promoted: {prom or 'No beat yet'}",
+                    )
                 # Only run single-coin Bayesian discovery when paper trades actually queue degraded coins (avoid 10K clutter)
                 learn_st = self.evolution.learn_from_mistakes()
                 if learn_st.get("coins_queued"):

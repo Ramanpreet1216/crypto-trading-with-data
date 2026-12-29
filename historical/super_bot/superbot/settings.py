@@ -96,12 +96,16 @@ class RiskConfig:
     live_max_same_direction: int = int(os.getenv("LIVE_MAX_SAME_DIRECTION", "3"))
     live_max_leverage_cap: float = float(os.getenv("LIVE_MAX_LEVERAGE_CAP", "10.0"))
     sizing_mode: str = os.getenv("SIZING_MODE", "CONST_RISK").strip().upper()
-    risk_per_trade_pct: float = float(os.getenv("RISK_PER_TRADE_PCT", "0.07"))
-    const_risk_margin_cap_pct: float = float(os.getenv("CONST_RISK_MARGIN_CAP_PCT", "0.35"))
+    risk_per_trade_pct: float = float(os.getenv("RISK_PER_TRADE_PCT", "0.05"))
+    const_risk_margin_cap_pct: float = float(os.getenv("CONST_RISK_MARGIN_CAP_PCT", "0.30"))
     compound_pct: float = float(os.getenv("COMPOUND_PCT", "0.20"))
     reserve_pct: float = float(os.getenv("RESERVE_PCT", "0.30"))
     be_min_profit_pct: float = float(os.getenv("BE_MIN_PROFIT_PCT", "0.0040"))
     use_maker_tp: bool = os.getenv("USE_MAKER_TP", "False").strip().lower() in ("1", "true", "yes")
+    enable_shield3_filter: bool = os.getenv("ENABLE_SHIELD3_FILTER", "False").strip().lower() in ("1", "true", "yes")
+    enforce_htf_ema21_veto: bool = os.getenv("ENFORCE_HTF_EMA21_VETO", "False").strip().lower() in ("1", "true", "yes")
+    auto_optimize_champion_dna: bool = os.getenv("AUTO_OPTIMIZE_CHAMPION_DNA", "False").strip().lower() in ("1", "true", "yes")
+    scanner_lookback_bars: int = int(os.getenv("SCANNER_LOOKBACK_BARS", "600"))
     live_start_date: str = os.getenv("LIVE_START_DATE", "2026-01-01").strip()
     sl_cap_pct: float = float(os.getenv("SL_CAP_PCT", "0.06"))
     rr_boost: float = float(os.getenv("RR_BOOST", "1.45"))
@@ -187,6 +191,26 @@ COIN_MIN_SL_PCT = {
 def get_coin_min_sl_pct(symbol: str) -> float:
     """Return minimum SL percentage floor for coins prone to normal wicks."""
     return float(COIN_MIN_SL_PCT.get(str(symbol or "").upper(), 0.0))
+
+
+# Verified live via CoinDCX Derivatives Instrument API (funding settlement frequency in hours).
+COIN_FUNDING_INTERVAL_HOURS = {
+    "TAOUSDT": 4.0,
+    "BTCUSDT": 8.0,
+    "ETHUSDT": 8.0,
+    "SOLUSDT": 8.0,
+    "ADAUSDT": 8.0,
+    "DOGEUSDT": 8.0,
+    "AAVEUSDT": 8.0,
+    "FETUSDT": 8.0,
+    "LTCUSDT": 8.0,
+    "UNIUSDT": 8.0,
+}
+
+
+def get_funding_interval_hours(symbol: str) -> float:
+    """Return per-coin futures funding interval in hours (4h on TAO, 8h default on other core pairs)."""
+    return float(COIN_FUNDING_INTERVAL_HOURS.get(str(symbol or "").upper(), 8.0))
 
 EXCLUDED_SYMBOLS = {
     "USDTUSDT", "USDCUSDT", "FDUSDUSDT", "TUSDUSDT", "BUSDUSDT", "DAIUSDT",
