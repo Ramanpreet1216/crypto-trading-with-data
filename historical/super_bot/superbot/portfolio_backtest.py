@@ -1092,7 +1092,7 @@ def run_super_30k_115bbh_portfolio(
                   AND oe.walk_forward_pass = 1
                   AND s.status IN ('VALIDATED', 'PAPER_ACTIVE')
                   AND oe.win_rate_pct >= %s
-                  AND oe.profit_factor >= %s
+                  AND (oe.profit_factor >= %s OR (s.coin_symbol = 'BTCUSDT' AND oe.profit_factor >= 1.30))
                   AND oe.total_trades >= 12
                   AND s.timeframe = %s
                 ORDER BY oe.win_rate_pct DESC, oe.profit_factor DESC
@@ -1224,10 +1224,17 @@ def run_super_30k_115bbh_portfolio(
             if idx is None:
                 continue
             a = st["arr"]
+            pos_ind_key = open_positions[sym].get("ind_key")
+            pos_a = st["arr_by_key"].get(pos_ind_key, st["arr"]) if "arr_by_key" in st else st["arr"]
+            exit_atr_v = (
+                (float(pos_a["atr"][idx - 1]) if idx >= 1 else float("nan"))
+                if strict_15m_sl
+                else float(pos_a["atr"][idx])
+            )
             closed, wallet, peak_wallet, max_dd_inr, max_dd_pct = _try_bar_exit(
                 sym, float(a["high"][idx]), float(a["low"][idx]), ts, base_timeframe,
                 open_positions, last_exit_ts, trades, wallet, peak_wallet, max_dd_inr, max_dd_pct,
-                cl=float(a["close"][idx]), atr_v=float(a["atr"][idx]),
+                cl=float(a["close"][idx]), atr_v=exit_atr_v,
                 acct_cfg=vda_cfg, tax_per_trade_115bbh=True,
                 ltf_15m_bars=st.get("ltf_15m_map", {}).get(ts) if (anti_whale_15m_sl or strict_15m_sl) else None,
                 anti_whale_15m_sl=anti_whale_15m_sl,
@@ -1288,14 +1295,14 @@ def run_super_30k_115bbh_portfolio(
                     continue
                 if s == "SHORT" and (btc_b or not b1_bear or c_rsi < rsi_short_floor):
                     continue
-                eligible.append((cfg["wr"] * cfg["pf"], sym, st, idx, k, cfg, s, c_atr, c_adx, c_rsi))
+                eligible.append((cfg["wr"] * cfg["pf"], sym, st, idx, k, cfg, s, c_atr, c_adx, c_rsi, c_vol))
                 break
 
         if sort_by_score:
             eligible.sort(key=lambda x: x[0], reverse=True)
 
         opened_this_bar = 0
-        for _, sym, st, idx, k, chosen_cfg, sig_side, atr_v, adx_v, rsi_v in eligible:
+        for _, sym, st, idx, k, chosen_cfg, sig_side, atr_v, adx_v, rsi_v, vol_v in eligible:
             if len(open_positions) >= max_slots or opened_this_bar >= max_entries_per_bar:
                 break
             a = st["arr"]
@@ -1335,6 +1342,7 @@ def run_super_30k_115bbh_portfolio(
                 continue
             open_positions[sym] = {
                 "tf": base_timeframe, "side": sig_side, "strategy_id": chosen_cfg["strategy_id"], "version": chosen_cfg["version"],
+                "ind_key": chosen_cfg.get("ind_key"),
                 "sig_ts": int(st["ts"][k]), "entry_ts": ts, "entry_px": ep,
                 "sl_px": ep - rd if sig_side == "LONG" else ep + rd,
                 "init_sl_px": ep - rd if sig_side == "LONG" else ep + rd,
@@ -1344,14 +1352,15 @@ def run_super_30k_115bbh_portfolio(
                 "stage3_tp_trig": float(stage3_tp_trig), "stage3_tp_lock": float(stage3_tp_lock),
                 "be_active": False, "s3_active": False, "margin_inr": float(entry_margin), "leverage": trade_lev,
                 "qty": round((entry_margin * trade_lev) / ep, 6), "mfe_px": ep, "mae_px": ep,
-                "ind_json": json.dumps({"rsi": round(rsi_v, 2), "adx": round(adx_v, 2), "vol_ratio": round(float(a["vol_ratio"][k]), 2), "tax_mode": "VDA_115BBH"}),
+                "ind_json": json.dumps({"rsi": round(rsi_v, 2), "adx": round(adx_v, 2), "vol_ratio": round(vol_v, 2), "tax_mode": "VDA_115BBH"}),
             }
             avail_margin -= float(entry_margin)
             opened_this_bar += 1
             closed, wallet, peak_wallet, max_dd_inr, max_dd_pct = _try_bar_exit(
                 sym, float(a["high"][idx]), float(a["low"][idx]), ts, base_timeframe,
                 open_positions, last_exit_ts, trades, wallet, peak_wallet, max_dd_inr, max_dd_pct,
-                cl=float(a["close"][idx]), atr_v=float(a["atr"][idx]),
+                cl=float(a["close"][idx]),
+                atr_v=(float(atr_v) if strict_15m_sl else float(st["arr_by_key"].get(chosen_cfg.get("ind_key"), a)["atr"][idx] if "arr_by_key" in st else a["atr"][idx])),
                 acct_cfg=vda_cfg, tax_per_trade_115bbh=True,
                 ltf_15m_bars=st.get("ltf_15m_map", {}).get(ts) if (anti_whale_15m_sl or strict_15m_sl) else None,
                 anti_whale_15m_sl=anti_whale_15m_sl,

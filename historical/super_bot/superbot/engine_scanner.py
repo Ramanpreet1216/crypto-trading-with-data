@@ -1,5 +1,8 @@
 """Engine 1 – Intelligent Multi-Coin Market Scanner."""
 import json
+import logging
+import math
+import os
 import time
 import requests
 from concurrent.futures import ThreadPoolExecutor
@@ -9,9 +12,81 @@ from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 
 from superbot.db import get_raw_connection
-from superbot.settings import RISK_CONFIG, get_coin_min_sl_pct
+from superbot.settings import DATA_DIR, RISK_CONFIG, get_coin_min_sl_pct
 from superbot.indicators import compute_full_indicators
 from superbot.backtester import load_candles
+
+logger = logging.getLogger(__name__)
+SHADOW_LOG_PATH = os.path.join(DATA_DIR, "shadow_ou_vr.jsonl")
+
+
+def compute_shadow_ou120_vr8(
+    closed_closes,
+    ema_len: int = 120,
+    ou_win: int = 120,
+    vr_q: int = 8,
+    vr_win: int = 180,
+) -> Dict[str, Optional[float]]:
+    """Compute passive, read-only OU half-life (120) and variance ratio (q=8, win=180).
+
+    Caller MUST pass strictly closed 4h close prices (excluding any live unclosed bar).
+    Matches physics_math_lab `ou_half_life(logc, 120, 120)` and `variance_ratio(lr, 8, 180)`,
+    returning `None` on insufficient history, invalid prices, or degenerate zero variance
+    so values are always JSON-safe (never NaN/Inf).
+    """
+    ou_hl_120: Optional[float] = None
+    vr_8: Optional[float] = None
+    try:
+        arr = np.asarray(closed_closes, dtype=np.float64)
+    except Exception:
+        return {"ou_hl_120": None, "vr_8": None}
+
+    if arr.ndim != 1 or arr.size == 0:
+        return {"ou_hl_120": None, "vr_8": None}
+
+    # Trim strictly to the contiguous finite positive suffix so an ancient corrupt bar
+    # cannot poison clean recent history, while never bridging across a bad bar inside a window.
+    bad_idx = np.flatnonzero(~np.isfinite(arr) | (arr <= 0.0))
+    if bad_idx.size > 0:
+        arr = arr[int(bad_idx[-1]) + 1:]
+    if arr.size == 0:
+        return {"ou_hl_120": None, "vr_8": None}
+
+    logc = np.log(arr)
+    n = logc.size
+
+    # OU half-life on x = log(close) - EMA(log(close), ema_len) over last ou_win transitions
+    if ema_len >= 2 and ou_win >= 3 and n >= ou_win + 2:
+        ema_arr = pd.Series(logc).ewm(span=ema_len, adjust=False).mean().to_numpy(dtype=np.float64)
+        x = logc - ema_arr
+        xl_w = x[-(ou_win + 1):-1]
+        dx_w = x[-ou_win:] - xl_w
+        xm = xl_w - float(np.mean(xl_w))
+        ym = dx_w - float(np.mean(dx_w))
+        denom = float(np.sum(xm * xm))
+        if math.isfinite(denom) and denom > 1e-18:
+            b = float(np.sum(xm * ym)) / denom
+            if math.isfinite(b):
+                hl = min(999.0, -math.log(2.0) / b) if b < -1e-4 else 999.0
+                if math.isfinite(hl):
+                    ou_hl_120 = round(float(hl), 2)
+
+    # 8-bar Variance Ratio VR(q=8) over rolling vr_win log returns (matches research lab win=180)
+    if vr_q >= 2 and vr_win > vr_q and n >= vr_win + vr_q + 1:
+        lr = np.diff(logc)
+        lr_w = lr[-vr_win:]
+        v1 = float(np.var(lr_w))
+        if math.isfinite(v1) and v1 > 1e-18:
+            rq = logc[vr_q:] - logc[:-vr_q]
+            m = vr_win - vr_q
+            rq_w = rq[-m:]
+            vq = float(np.var(rq_w))
+            if math.isfinite(vq):
+                val = vq / (float(vr_q) * v1)
+                if math.isfinite(val):
+                    vr_8 = round(float(val), 4)
+
+    return {"ou_hl_120": ou_hl_120, "vr_8": vr_8}
 
 
 class IntelligentScanner:
@@ -25,6 +100,84 @@ class IntelligentScanner:
         self.last_btc_regime: Dict[str, Any] = {"regime": "NEUTRAL", "rsi": 50.0, "adx": 20.0}
         self.last_scan_at: Optional[str] = None
         self._http = requests.Session()
+        self._logged_shadow_keys: Dict[tuple, int] = {}
+        self._shadow_fng_cache: Dict[str, Any] = {"ts": 0.0, "val": None, "day": None}
+
+    def _get_shadow_fng_prev(self, prefer_offline: bool = False) -> Optional[int]:
+        """Passive, cached (30m TTL) prior-day Crypto Fear & Greed score for 2027 shadow logging."""
+        if prefer_offline:
+            return None
+        now = time.time()
+        today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if self._shadow_fng_cache.get("day") == today_utc and (now - float(self._shadow_fng_cache.get("ts") or 0.0)) < 1800.0:
+            return self._shadow_fng_cache.get("val")
+        val: Optional[int] = None
+        try:
+            resp = self._http.get("https://api.alternative.me/fng/?limit=3&format=json", timeout=2.5)
+            if resp.status_code == 200:
+                rows = resp.json().get("data") or []
+                for item in rows:
+                    ts_s = int(item["timestamp"])
+                    d_str = datetime.fromtimestamp(ts_s, tz=timezone.utc).strftime("%Y-%m-%d")
+                    if d_str < today_utc:
+                        val = int(item["value"])
+                        break
+        except Exception:
+            val = None
+        self._shadow_fng_cache = {"ts": now, "val": val, "day": today_utc}
+        return val
+
+    def _record_shadow_ou_vr(
+        self,
+        coin: str,
+        side: str,
+        strategy_id: str,
+        tf: str,
+        sig_ts: int,
+        price: float,
+        closed_px: float,
+        shadow_stats: Dict[str, Optional[float]],
+        prefer_offline: bool,
+        fng_prev: Optional[int] = None,
+    ) -> None:
+        """Passive, deduped, fault-tolerant shadow logger (never blocks or alters signals)."""
+        try:
+            key = (coin, side, strategy_id, int(sig_ts), bool(prefer_offline))
+            if key in self._logged_shadow_keys:
+                return
+            self._logged_shadow_keys[key] = 1
+            if len(self._logged_shadow_keys) > 2000:
+                self._logged_shadow_keys.pop(next(iter(self._logged_shadow_keys)))
+            logger.info(
+                "SHADOW_OU_VR coin=%s side=%s strategy_id=%s sig_ts=%s ou_hl_120=%s vr_8=%s fng_prev=%s",
+                coin, side, strategy_id, int(sig_ts),
+                shadow_stats["ou_hl_120"], shadow_stats["vr_8"], fng_prev,
+            )
+            if not prefer_offline:
+                rec = {
+                    "ts_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                    "signal_candle_ts": int(sig_ts),
+                    "coin_symbol": coin,
+                    "side": side,
+                    "strategy_id": strategy_id,
+                    "timeframe": tf,
+                    "price": round(float(price), 6) if math.isfinite(float(price)) else None,
+                    "closed_bar_price": round(float(closed_px), 6) if math.isfinite(float(closed_px)) else None,
+                    "ou_hl_120": shadow_stats["ou_hl_120"],
+                    "vr_8": shadow_stats["vr_8"],
+                    "fng_prev": fng_prev,
+                }
+                line = json.dumps(rec, allow_nan=False)
+                if SHADOW_LOG_PATH:
+                    parent = os.path.dirname(SHADOW_LOG_PATH)
+                    if parent:
+                        os.makedirs(parent, exist_ok=True)
+                    with open(SHADOW_LOG_PATH, "a", encoding="utf-8") as fp:
+                        fp.write(line + "\n")
+                if not logger.hasHandlers():
+                    print(f"SHADOW_OU_VR {line}", flush=True)
+        except Exception:
+            pass
 
     def fetch_live_candles(self, symbol: str, interval: str = "1h", limit: int = 220) -> pd.DataFrame:
         """Fetch live candles from Binance Futures (fallback Spot), then local CSV/DB."""
@@ -527,6 +680,30 @@ class IntelligentScanner:
                 "SIDEWAYS" if adx < 16.0 else ("HIGH_VOLATILITY" if atr_pct > 2.5 else ("BULLISH" if c > em else "BEARISH"))
             )
 
+            # Passive read-only shadow-logging (OU120, VR8 & prior-day F&G on live signals, zero gating).
+            shadow_close = (
+                df["close"].iloc[:-1]
+                if tf == "4h"
+                else (htf_df["close"].iloc[:-1] if htf_tf == "4h" else pd.Series(dtype=float))
+            )
+            shadow_stats = compute_shadow_ou120_vr8(shadow_close)
+            fng_prev_val: Optional[int] = None
+            if signal_side in ("LONG", "SHORT"):
+                fng_prev_val = self._get_shadow_fng_prev(prefer_offline=prefer_offline)
+                sig_ts = int(row["timestamp"]) if "timestamp" in row.index else 0
+                self._record_shadow_ou_vr(
+                    coin=coin,
+                    side=signal_side,
+                    strategy_id=chosen_cand["strategy_id"],
+                    tf=tf,
+                    sig_ts=sig_ts,
+                    price=live_c,
+                    closed_px=c,
+                    shadow_stats=shadow_stats,
+                    prefer_offline=prefer_offline,
+                    fng_prev=fng_prev_val,
+                )
+
             results.append({
                 "coin_symbol": coin,
                 "trading_pair": f"B-{coin.replace('USDT', '')}_USDT",
@@ -565,6 +742,9 @@ class IntelligentScanner:
                 "oos_pf": chosen_cand["oos_pf"],
                 "oos_wr": chosen_cand.get("oos_wr", 55.0),
                 "oos_expectancy": chosen_cand["oos_expectancy"],
+                "ou_hl_120": shadow_stats["ou_hl_120"],
+                "vr_8": shadow_stats["vr_8"],
+                "fng_prev": fng_prev_val,
                 "scanned_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
             })
 

@@ -443,8 +443,8 @@ def test_10_flask_apis_clean():
         assert resp.status_code == 200, f"GET {ep} returned {resp.status_code}"
     ov = client.get("/api/overview").get_json()
     assert ov["dry_run"] is True and ov["live_enabled"] is False
-    assert ov["sizing_mode"] == "CONST_RISK" and ov["risk_per_trade_pct"] == 0.05
-    assert ov["const_risk_margin_cap_pct"] == 0.30 and ov["reserve_pct"] == 0.30
+    assert ov["sizing_mode"] == "CONST_RISK" and ov["risk_per_trade_pct"] == 0.07
+    assert ov["const_risk_margin_cap_pct"] == 0.35 and ov["reserve_pct"] == 0.30
     assert ov["be_min_profit_pct"] == 0.0040 and ov["use_maker_tp"] is False
     assert ov["enable_shield3_filter"] is False and ov["enforce_htf_ema21_veto"] is False
     assert ov["auto_optimize_champion_dna"] is False and ov["scanner_lookback_bars"] >= 600
@@ -453,7 +453,7 @@ def test_10_flask_apis_clean():
 
 
 def test_11_diamond_const_risk_and_be_floor(exe: ExecutionManager):
-    print("[11/12] Testing Diamond Core: monotonic 5x SOL/TAO, CONST_RISK 5% (30c/30r), & E5 (+0.40%) BE floor...")
+    print("[11/12] Testing Diamond Core: monotonic 5x SOL/TAO, CONST_RISK 7% (35c/30r), & E5 (+0.40%) BE floor...")
     from superbot.settings import get_live_tiered_leverage, get_coindcx_safe_leverage
 
     # 1. Monotonic leverage / notional check across Rs 3K -> Rs 5L (zero ₹50K/₹1L cliff!) + lowercase safety
@@ -467,22 +467,22 @@ def test_11_diamond_const_risk_and_be_floor(exe: ExecutionManager):
         assert m * lev_sol >= prev_notional, f"Notional dropped at margin={m}!"
         prev_notional = m * lev_sol
 
-    # 2. CONST_RISK 5% sizing checks (30% cap / 30% reserve) on supervisor only — no real order!
+    # 2. CONST_RISK 7% sizing checks (35% cap / 30% reserve) on supervisor only — no real order!
     sup = IndependentSupervisor()
-    # ETH 2% SL @ 10x -> raw = 2500 / (0.02*10) = 12,500 (<= 30% cap 15,000 on 50K)
+    # ETH 2% SL @ 10x -> raw = 3500 / (0.02*10) = 17,500 (== 35% cap 17,500 on 50K)
     eth_p = _make_proposal("ETHUSDT", "LONG", 2000.0, 1960.0, 2120.0, 1.0)
     ok_e, msg_e, sz_e = sup.validate_trade(eth_p, [], 50000.0, 0.0, 50000.0, mode="LIVE")
-    assert ok_e and sz_e["leverage"] == 10.0 and sz_e["margin_inr"] == 12500.0 and sz_e["sizing_mode"] == "CONST_RISK", f"ETH fail: {ok_e} {msg_e} {sz_e}"
+    assert ok_e and sz_e["leverage"] == 10.0 and sz_e["margin_inr"] == 17500.0 and sz_e["sizing_mode"] == "CONST_RISK", f"ETH fail: {ok_e} {msg_e} {sz_e}"
 
-    # SOL 4.5% SL @ 5x -> raw = 2500 / (0.045*5) = 11,111 -> floored to 11,100
+    # SOL 4.5% SL @ 5x -> raw = 3500 / (0.045*5) = 15,555 -> floored to 15,500
     sol_p = _make_proposal("SOLUSDT", "SHORT", 100.0, 104.5, 86.0, 1.0)
     ok_s, msg_s, sz_s = sup.validate_trade(sol_p, [], 50000.0, 0.0, 50000.0, mode="LIVE")
-    assert ok_s and sz_s["leverage"] == 5.0 and sz_s["margin_inr"] == 11100.0, f"SOL fail: {ok_s} {msg_s} {sz_s}"
+    assert ok_s and sz_s["leverage"] == 5.0 and sz_s["margin_inr"] == 15500.0, f"SOL fail: {ok_s} {msg_s} {sz_s}"
 
-    # AAVE 6% SL @ 10x -> raw = 2500 / (0.06*10) = 4,166 -> floored to 4,100
+    # AAVE 6% SL @ 10x -> raw = 3500 / (0.06*10) = 5,833 -> floored to 5,800
     aave_p = _make_proposal("AAVEUSDT", "SHORT", 100.0, 106.0, 82.0, 1.0)
     ok_a, msg_a, sz_a = sup.validate_trade(aave_p, [], 50000.0, 0.0, 50000.0, mode="LIVE")
-    assert ok_a and sz_a["leverage"] == 10.0 and sz_a["margin_inr"] == 4100.0, f"AAVE fail: {ok_a} {msg_a} {sz_a}"
+    assert ok_a and sz_a["leverage"] == 10.0 and sz_a["margin_inr"] == 5800.0, f"AAVE fail: {ok_a} {msg_a} {sz_a}"
 
     # Partial-margin clamp at 30% reserve: 50K wallet => 35K usable; if 25K already deployed, only 10K left!
     open_25k = [{"coin_symbol": "AAVEUSDT", "side": "LONG", "margin_inr": 25000.0}]
@@ -515,7 +515,7 @@ def test_11_diamond_const_risk_and_be_floor(exe: ExecutionManager):
     pos_a = next(p for p in exe.get_open_positions() if p["position_id"] == pid_a)
     assert pos_a["breakeven_locked"] and abs(float(pos_a["stop_loss"]) - 100.60) < 1e-6, f"Expected 100.60 (+0.10R), got {pos_a['stop_loss']}"
     exe.close_position_manual(pid_a)
-    print("   OK: Monotonic 5x, CONST_RISK 5% sizing/clamp, and E5 (+0.40%) BE floor verified.")
+    print("   OK: Monotonic 5x, CONST_RISK 7% sizing/clamp, and E5 (+0.40%) BE floor verified.")
 
 
 def test_12_parity_fixes_and_auto_tuner_freeze():
@@ -567,6 +567,294 @@ def test_12_parity_fixes_and_auto_tuner_freeze():
     print("   OK: All parity guards, auto-tuner freeze, 4h TAO funding, and DB index migration verified.")
 
 
+def test_13_shadow_ou_vr_and_causal_atr_parity():
+    print("[13/13] Testing passive OU120/VR8 shadow logging & causal atr[k]/BTC clause in portfolio_backtest...")
+    import math
+    import os
+    import tempfile
+    import numpy as np
+    import pandas as pd
+    import superbot.engine_scanner as es
+    import superbot.portfolio_backtest as pb
+    from superbot.engine_scanner import compute_shadow_ou120_vr8
+
+    # 1. Edge cases, corrupt-bar suffix handling & strict JSON safety (no crash, no NaN/Inf)
+    assert compute_shadow_ou120_vr8([]) == {"ou_hl_120": None, "vr_8": None}
+    assert compute_shadow_ou120_vr8(None) == {"ou_hl_120": None, "vr_8": None}
+    assert compute_shadow_ou120_vr8(100.0) == {"ou_hl_120": None, "vr_8": None}
+    assert compute_shadow_ou120_vr8([[100.0] * 200]) == {"ou_hl_120": None, "vr_8": None}
+    assert compute_shadow_ou120_vr8(["bad"] * 200) == {"ou_hl_120": None, "vr_8": None}
+    assert compute_shadow_ou120_vr8([100.0] * 250) == {"ou_hl_120": None, "vr_8": None}
+    assert compute_shadow_ou120_vr8([100.0 + i * 0.1 for i in range(121)]) == {"ou_hl_120": None, "vr_8": None}
+    assert compute_shadow_ou120_vr8([100.0] * 100 + [float("nan")] + [100.0] * 120) == {"ou_hl_120": None, "vr_8": None}
+    assert compute_shadow_ou120_vr8([100.0] * 100 + [0.0] + [100.0] * 120) == {"ou_hl_120": None, "vr_8": None}
+    assert compute_shadow_ou120_vr8([100.0] * 100 + [-5.0] + [100.0] * 120) == {"ou_hl_120": None, "vr_8": None}
+    assert compute_shadow_ou120_vr8([100.0] * 100 + [float("inf")] + [100.0] * 120) == {"ou_hl_120": None, "vr_8": None}
+
+    osc_150 = [100.0 * math.exp(0.02 * math.sin(i / 4.0)) for i in range(150)]
+    st_150 = compute_shadow_ou120_vr8(osc_150)
+    assert isinstance(st_150["ou_hl_120"], float) and math.isfinite(st_150["ou_hl_120"]) and st_150["vr_8"] is None
+    osc_188 = [100.0 * math.exp(0.02 * math.sin(i / 4.0)) for i in range(188)]
+    st_188 = compute_shadow_ou120_vr8(osc_188)
+    assert isinstance(st_188["ou_hl_120"], float) and st_188["vr_8"] is None
+    osc_240 = [100.0 * math.exp(0.02 * math.sin(i / 4.0)) for i in range(240)]
+    st_240 = compute_shadow_ou120_vr8(osc_240)
+    assert isinstance(st_240["ou_hl_120"], float) and 0.0 < st_240["ou_hl_120"] < 50.0
+    assert isinstance(st_240["vr_8"], float) and math.isfinite(st_240["vr_8"]) and st_240["vr_8"] >= 0.0
+    # Ancient corrupt bar before clean 240-bar suffix recovers cleanly; bad bar 150 bars back keeps vr_8=None
+    assert compute_shadow_ou120_vr8([float("nan")] + osc_240) == st_240
+    assert compute_shadow_ou120_vr8([0.0] + osc_240) == st_240
+    st_partial = compute_shadow_ou120_vr8([100.0] * 10 + [float("nan")] + osc_150)
+    assert st_partial["ou_hl_120"] == st_150["ou_hl_120"] and st_partial["vr_8"] is None
+    # Non-default pandas index & nullable Float64
+    assert compute_shadow_ou120_vr8(pd.Series(osc_240, index=range(500, 740))) == st_240
+    assert compute_shadow_ou120_vr8(pd.Series(osc_240, dtype="Float64")) == st_240
+    json.dumps([st_150, st_188, st_240, st_partial], allow_nan=False)
+
+    # 2. Live/offline scan attaches finite-or-None OU120/VR8, uses closed bars only, and NEVER gates trades
+    scanner = IntelligentScanner()
+    base_res = scanner.scan_market(prefer_offline=True, max_coins=15)
+    assert len(base_res) > 0
+    json.dumps(base_res, allow_nan=False)
+    for r in base_res:
+        assert "ou_hl_120" in r and "vr_8" in r
+        for k in ("ou_hl_120", "vr_8"):
+            v = r[k]
+            assert v is None or (isinstance(v, (int, float)) and math.isfinite(v)), f"Non-finite {k}={v} on {r['coin_symbol']}"
+    assert any(r["ou_hl_120"] is not None and r["vr_8"] is not None for r in base_res), "Expected finite OU120 & VR8 on >=1 4h coin"
+
+    # Closed-bar check: mutating ONLY unclosed iloc[-1]["close"] must not change ou_hl_120 or vr_8
+    orig_load = es.load_candles
+    target_coin = next(r["coin_symbol"] for r in base_res if r["timeframe"] == "4h" and r["ou_hl_120"] is not None)
+    base_row = next(r for r in base_res if r["coin_symbol"] == target_coin)
+
+    def _mut_unclosed(sym, tf, prefer_db=True):
+        df = orig_load(sym, tf, prefer_db=prefer_db).copy()
+        if sym == target_coin and tf == "4h" and len(df) > 10:
+            df.iloc[-1, df.columns.get_loc("close")] = float(df.iloc[-1]["close"]) * 10.0
+        return df
+
+    es.load_candles = _mut_unclosed
+    try:
+        mut_res = scanner.scan_market(prefer_offline=True, max_coins=15)
+    finally:
+        es.load_candles = orig_load
+    mut_row = next(r for r in mut_res if r["coin_symbol"] == target_coin)
+    assert mut_row["ou_hl_120"] == base_row["ou_hl_120"] and mut_row["vr_8"] == base_row["vr_8"], "Unclosed bar leaked into OU120/VR8!"
+
+    # Non-blocking check: extreme OU120/VR8 values vs None must leave signal, SL, TP, BE, confidence identical
+    orig_shadow = es.compute_shadow_ou120_vr8
+    cmp_keys = ("signal", "stop_loss", "initial_stop_loss", "take_profit", "be_trigger_r", "confidence_pct", "market_condition", "wick_trap")
+    try:
+        es.compute_shadow_ou120_vr8 = lambda *a, **kw: {"ou_hl_120": 999.0, "vr_8": 9.99}
+        res_hi = scanner.scan_market(prefer_offline=True, max_coins=15)
+        es.compute_shadow_ou120_vr8 = lambda *a, **kw: {"ou_hl_120": None, "vr_8": None}
+        res_none = scanner.scan_market(prefer_offline=True, max_coins=15)
+    finally:
+        es.compute_shadow_ou120_vr8 = orig_shadow
+    assert len(res_hi) == len(res_none) == len(base_res)
+    for r0, r1, r2 in zip(base_res, res_hi, res_none):
+        for k in cmp_keys:
+            assert r0[k] == r1[k] == r2[k], f"Shadow telemetry altered {k} on {r0['coin_symbol']}: {r0[k]} vs {r1[k]} vs {r2[k]}"
+
+    # Durable JSONL shadow-log check: offline never writes or blocks live; live writes once per candle; bad path never crashes
+    orig_log_path = es.SHADOW_LOG_PATH
+    with tempfile.TemporaryDirectory() as td:
+        tmp_jsonl = os.path.join(td, "shadow_test.jsonl")
+        es.SHADOW_LOG_PATH = tmp_jsonl
+        sc_log = IntelligentScanner()
+        orig_fetch = sc_log.fetch_live_candles
+        orig_get_strats = sc_log._get_validated_coin_strategies
+        orig_get_dna = sc_log._get_live_champion_dna
+        n_s = 240
+        t0_s = 1_700_000_000_000 - (1_700_000_000_000 % 14_400_000)
+        ts_s4 = [t0_s + i * 14_400_000 for i in range(n_s)]
+        cl_s4 = [100.0 + i * 0.25 + 0.4 * math.sin(i / 3.0) for i in range(n_s)]
+        df_s4 = pd.DataFrame({"timestamp": ts_s4, "open": cl_s4, "high": [x + 0.8 for x in cl_s4], "low": [x - 0.5 for x in cl_s4], "close": cl_s4, "volume": [1000.0] * n_s})
+        ts_s1 = [t0_s + i * 3_600_000 for i in range(n_s * 4)]
+        cl_s1 = [100.0 + i * 0.06 for i in range(n_s * 4)]
+        df_s1 = pd.DataFrame({"timestamp": ts_s1, "open": cl_s1, "high": [x + 0.5 for x in cl_s1], "low": [x - 0.3 for x in cl_s1], "close": cl_s1, "volume": [1000.0] * len(ts_s1)})
+        fake_strat = {
+            "strategy_id": "STRAT_SHADOW_TEST", "coin_symbol": "SYNSHADUSDT", "timeframe": "4h",
+            "family": "EMA_RSI_PULLBACK", "version": 1,
+            "params": {
+                "family": "EMA_RSI_PULLBACK", "side_mode": "BOTH",
+                "ema_fast": 9, "ema_mid": 21, "ema_slow": 50, "ema_trend": 200, "rsi_period": 14,
+                "rsi_long_min": 0.0, "rsi_long_max": 100.0, "rsi_short_min": 0.0, "rsi_short_max": 100.0,
+                "min_adx": 10.0, "min_vol_ratio": 0.0, "max_wick_ratio": 1.0,
+                "use_ema200": False, "use_macd_confirm": False,
+                "sl_mode": "ATR", "atr_sl_mult": 2.0, "rr_ratio": 2.0, "be_trigger_r": 1.0,
+            },
+            "oos_score": 100.0, "oos_pf": 2.5, "oos_expectancy": 200.0, "oos_wr": 65.0,
+        }
+        fake_strat["candidates"] = [dict(fake_strat)]
+        try:
+            sc_log._get_live_champion_dna = lambda: {"adx_max": 100.0, "rr_boost": 1.0, "sl_cap": 0.06, "min_pf": 1.5, "min_vol": 0.0, "rsi_s": 0.0, "rsi_l": 100.0, "full_tp": False, "sort_cand": False, "excluded_strategy_ids": []}
+            sc_log._get_validated_coin_strategies = lambda **kw: [fake_strat]
+            sc_log.fetch_live_candles = lambda sym, tf, lim=220: df_s1.tail(lim).copy() if tf == "1h" else df_s4.tail(lim).copy()
+            sc_log._get_shadow_fng_prev = lambda prefer_offline=False: None if prefer_offline else 12
+            es.load_candles = lambda sym, tf, prefer_db=True: df_s1.copy() if tf == "1h" else df_s4.copy()
+            # Offline scan first: must NOT write JSONL and must NOT suppress subsequent live log
+            off_r = sc_log.scan_market(prefer_offline=True, max_coins=1)
+            assert off_r and off_r[0]["signal"] == "LONG" and off_r[0]["fng_prev"] is None, f"Expected synthetic LONG signal: {off_r}"
+            assert not os.path.exists(tmp_jsonl), "Offline scan must not pollute live shadow_ou_vr.jsonl!"
+            # Two live scans on same candle: must write EXACTLY 1 valid JSONL entry (deduped)
+            live_r1 = sc_log.scan_market(prefer_offline=False, max_coins=1)
+            live_r2 = sc_log.scan_market(prefer_offline=False, max_coins=1)
+            assert live_r1[0]["signal"] == "LONG" and live_r2[0]["signal"] == "LONG"
+            assert os.path.exists(tmp_jsonl), "Live scan failed to write durable shadow_ou_vr.jsonl!"
+            with open(tmp_jsonl, "r", encoding="utf-8") as fp:
+                lines = [ln.strip() for ln in fp if ln.strip()]
+            assert len(lines) == 1, f"Expected 1 deduped JSONL shadow entry, got {len(lines)}: {lines}"
+            rec = json.loads(lines[0])
+            assert rec["coin_symbol"] == "SYNSHADUSDT" and rec["signal_candle_ts"] == ts_s4[-2]
+            assert rec["ou_hl_120"] == live_r1[0]["ou_hl_120"] and rec["vr_8"] == live_r1[0]["vr_8"]
+            assert rec["ou_hl_120"] is not None and rec["vr_8"] is not None
+            assert rec["fng_prev"] == 12 and live_r1[0]["fng_prev"] == 12, f"Missing fng_prev shadow field: {rec}"
+            # Unwritable path (directory path) must never crash or alter signal
+            es.SHADOW_LOG_PATH = td
+            sc_bad = IntelligentScanner()
+            sc_bad._get_live_champion_dna = sc_log._get_live_champion_dna
+            sc_bad._get_validated_coin_strategies = sc_log._get_validated_coin_strategies
+            sc_bad.fetch_live_candles = sc_log.fetch_live_candles
+            sc_bad._get_shadow_fng_prev = lambda prefer_offline=False: None
+            bad_r = sc_bad.scan_market(prefer_offline=False, max_coins=1)
+            assert bad_r[0]["signal"] == "LONG" and bad_r[0]["stop_loss"] == live_r1[0]["stop_loss"]
+        finally:
+            es.SHADOW_LOG_PATH = orig_log_path
+            es.load_candles = orig_load
+            sc_log.fetch_live_candles = orig_fetch
+            sc_log._get_validated_coin_strategies = orig_get_strats
+            sc_log._get_live_champion_dna = orig_get_dna
+
+    # 3. portfolio_backtest.py: strict_15m_sl=True passes chosen candidate's prior-closed 4h atr[k]
+    #    (NOT closing bar atr[idx] and NOT candidate 0's atr), logs chosen candidate's ca["vol_ratio"][k],
+    #    and mirrors BTCUSDT PF>=1.30 SQL clause.
+    orig_pb_try = pb._try_bar_exit
+    orig_pb_load = pb.load_candles
+    orig_pb_conn = pb.get_raw_connection
+    orig_pb_ind = pb.compute_full_indicators
+    captured_sql = []
+    captured_atr = []
+
+    class _FakeCur:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def execute(self, sql, params=None):
+            captured_sql.append((sql, params))
+        def fetchall(self):
+            p0 = json.dumps({
+                "family": "EMA_RSI_PULLBACK", "side_mode": "BOTH",
+                "ema_fast": 9, "ema_mid": 21, "ema_slow": 50, "ema_trend": 200, "rsi_period": 14,
+                "rsi_long_min": 0.0, "rsi_long_max": 100.0, "rsi_short_min": 0.0, "rsi_short_max": 100.0,
+                "min_adx": 101.0, "min_vol_ratio": 0.0, "max_wick_ratio": 1.0,
+                "use_ema200": False, "use_macd_confirm": False,
+                "sl_mode": "ATR", "atr_sl_mult": 2.0, "rr_ratio": 5.0,
+                "be_trigger_r": 0.0, "trail_atr_mult": 2.0,
+            })
+            p1 = json.dumps({
+                "family": "EMA_RSI_PULLBACK", "side_mode": "BOTH",
+                "ema_fast": 12, "ema_mid": 26, "ema_slow": 50, "ema_trend": 200, "rsi_period": 21,
+                "rsi_long_min": 0.0, "rsi_long_max": 100.0, "rsi_short_min": 0.0, "rsi_short_max": 100.0,
+                "min_adx": 10.0, "min_vol_ratio": 0.0, "max_wick_ratio": 1.0,
+                "use_ema200": False, "use_macd_confirm": False,
+                "sl_mode": "ATR", "atr_sl_mult": 2.0, "rr_ratio": 5.0,
+                "be_trigger_r": 0.0, "trail_atr_mult": 2.0,
+            })
+            return [
+                ("STRAT_TEST_SKIP0", "SYNUSDT", "4h", 1, "EMA_RSI_PULLBACK", p0, 70.0, 2.6),
+                ("STRAT_TEST_TRAIL1", "SYNUSDT", "4h", 1, "EMA_RSI_PULLBACK", p1, 65.0, 2.5),
+            ]
+
+    class _FakeConn:
+        def cursor(self): return _FakeCur()
+        def close(self): pass
+
+    n_bars = 240
+    t0_ms = 1_700_000_000_000 - (1_700_000_000_000 % 14_400_000)
+    ts_4h = [t0_ms + i * 14_400_000 for i in range(n_bars)]
+    closes = [100.0 + i * 0.2 for i in range(n_bars)]
+    highs = [c + (25.0 if i == 220 else 1.0) for i, c in enumerate(closes)]
+    lows = [c - (0.5 if i == 220 else 0.5) for i, c in enumerate(closes)]
+    df_4h = pd.DataFrame({"timestamp": ts_4h, "open": closes, "high": highs, "low": lows, "close": closes, "volume": [1000.0] * n_bars})
+    ts_1h = [t0_ms + i * 3_600_000 for i in range(n_bars * 4)]
+    c_1h = [100.0 + i * 0.05 for i in range(n_bars * 4)]
+    df_1h = pd.DataFrame({"timestamp": ts_1h, "open": c_1h, "high": [x + 1.0 for x in c_1h], "low": [x - 0.5 for x in c_1h], "close": c_1h, "volume": [1000.0] * len(ts_1h)})
+    # Keep trade open across bar 220-221 (ATR jump), then trigger SL on bar 225 so trade closes unconditionally
+    ts_15 = [ts_4h[i] + j * 900_000 for i in range(205, n_bars) for j in range(16)]
+    h_15, l_15, c_15 = [], [], []
+    for i in range(205, n_bars):
+        for j in range(16):
+            px = closes[i]
+            c_15.append(px)
+            h_15.append(px + 0.1)
+            l_15.append(px - 20.0 if (i == 225 and j == 8) else px - 0.1)
+    df_15 = pd.DataFrame({"timestamp": ts_15, "open": c_15, "high": h_15, "low": l_15, "close": c_15, "volume": [100.0] * len(ts_15)})
+
+    # Differentiate candidate 1 (ema_fast=12) from candidate 0 (ema_fast=9) on BOTH vol_ratio and atr
+    def _tag_ind(df_in, *args, **kwargs):
+        out = orig_pb_ind(df_in, *args, **kwargs)
+        if kwargs.get("ema_fast") == 12:
+            out["vol_ratio"] = 7.77
+            out["atr"] = out["atr"] + 0.50
+        elif kwargs.get("ema_fast") == 9:
+            out["vol_ratio"] = 1.23
+        return out
+
+    ind_c1 = _tag_ind(df_4h, ema_fast=12, ema_mid=26, ema_slow=50, ema_trend=200, rsi_period=21).iloc[205:].reset_index(drop=True)
+    atr_c1_by_ts = dict(zip(ind_c1["timestamp"].to_numpy(dtype=np.int64).tolist(), ind_c1["atr"].to_numpy(dtype=np.float64).tolist()))
+    ind_c0 = _tag_ind(df_4h, ema_fast=9, ema_mid=21, ema_slow=50, ema_trend=200, rsi_period=14).iloc[205:].reset_index(drop=True)
+    atr_c0_by_ts = dict(zip(ind_c0["timestamp"].to_numpy(dtype=np.int64).tolist(), ind_c0["atr"].to_numpy(dtype=np.float64).tolist()))
+
+    def _spy_try(sym, hi, lo, ts, *args, **kwargs):
+        captured_atr.append((
+            int(ts),
+            float(kwargs["atr_v"]),
+            float(atr_c1_by_ts[ts]),
+            float(atr_c1_by_ts.get(ts - 14_400_000, float("nan"))),
+            float(atr_c0_by_ts.get(ts - 14_400_000, float("nan"))),
+        ))
+        return orig_pb_try(sym, hi, lo, ts, *args, **kwargs)
+
+    def _fake_load(sym, tf, prefer_db=True):
+        if tf == "15m":
+            return df_15
+        if tf == "1h":
+            return df_1h
+        return df_4h
+
+    pb.get_raw_connection = lambda: _FakeConn()
+    pb.load_candles = _fake_load
+    pb.compute_full_indicators = _tag_ind
+    pb._try_bar_exit = _spy_try
+    try:
+        res_syn = pb.run_super_30k_115bbh_portfolio(
+            base_timeframe="4h", starting_wallet=50000.0, fixed_margin_inr=10000.0,
+            min_cand_wr=52.0, min_cand_pf=1.50, exclude_coins=(), adx_max=100.0,
+            strict_15m_sl=True, sizing_mode="CONST_RISK", risk_per_trade_pct=0.05,
+            const_risk_margin_cap_pct=0.30, persist_run=False,
+        )
+    finally:
+        pb.get_raw_connection = orig_pb_conn
+        pb.load_candles = orig_pb_load
+        pb.compute_full_indicators = orig_pb_ind
+        pb._try_bar_exit = orig_pb_try
+
+    assert captured_sql and "BTCUSDT" in captured_sql[0][0] and "1.30" in captured_sql[0][0], f"Missing BTC PF>=1.30 SQL clause: {captured_sql}"
+    assert captured_atr, "Expected synthetic trailing-ATR trade to invoke _try_bar_exit"
+    spike_checks = [row for row in captured_atr if math.isfinite(row[3]) and abs(row[2] - row[3]) > 1e-6]
+    assert spike_checks, f"Synthetic ATR jump bar did not trigger check: {captured_atr[:5]}"
+    for b_ts, got_atr, bar_atr, prev_c1_atr, prev_c0_atr in spike_checks:
+        assert abs(got_atr - prev_c1_atr) < 1e-9 and abs(got_atr - bar_atr) > 1e-6 and abs(got_atr - prev_c0_atr) > 1e-3, (
+            f"ATR mismatch on bar {b_ts}: got={got_atr}, c1_prev={prev_c1_atr}, c1_close={bar_atr}, c0_prev={prev_c0_atr}"
+        )
+    assert res_syn.get("trades"), "Expected synthetic trade to close so vol_ratio logging is unconditionally verified!"
+    t0_meta = json.loads(res_syn["trades"][0]["indicators_json"])
+    assert res_syn["trades"][0]["strategy_id"] == "STRAT_TEST_TRAIL1"
+    assert abs(float(t0_meta["vol_ratio"]) - 7.77) < 1e-6, f"Logged candidate 0 vol_ratio instead of ca['vol_ratio'][k]: {t0_meta}"
+    print(f"   OK: OU120/VR8 JSON-safe, deduped live JSONL & non-blocking, closed-bar pure, causal ca['atr'][k] ({len(spike_checks)} checks), ca['vol_ratio'][k] & BTC clause verified.")
+
+
 def main():
     exe = ExecutionManager()
     try:
@@ -582,7 +870,8 @@ def main():
         test_10_flask_apis_clean()
         test_11_diamond_const_risk_and_be_floor(exe)
         test_12_parity_fixes_and_auto_tuner_freeze()
-        print("\nALL 12 LIFECYCLE & PARITY TEST SUITES PASSED 100%!")
+        test_13_shadow_ou_vr_and_causal_atr_parity()
+        print("\nALL 13 LIFECYCLE & PARITY TEST SUITES PASSED 100%!")
     finally:
         _cleanup_test_rows()
 

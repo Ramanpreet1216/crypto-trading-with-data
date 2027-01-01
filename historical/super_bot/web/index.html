@@ -137,6 +137,7 @@
     <button id="btn-tab-simulator" class="tab-btn" onclick="showTab('tab-simulator', this); initSimTab()">9. Visual SL/BE/TP Simulator (1-Min)</button>
     <button id="btn-tab-footprint" class="tab-btn" onclick="showTab('tab-footprint', this); initFootprintTab()">10. Footprint &amp; 1-Yr Daily Lab</button>
     <button id="btn-tab-readiness" class="tab-btn" onclick="showTab('tab-readiness', this); initReadinessTab()">11. Readiness Meter (0–100%)</button>
+    <button id="btn-tab-sequence" class="tab-btn" onclick="showTab('tab-sequence', this); initSequenceTab()">12. Coin Sequence (Luck Check)</button>
   </div>
 
   <!-- TAB 1: Live Market Scanner & Active Signals -->
@@ -282,7 +283,9 @@
         </div>
         <div class="flex flex-wrap gap-2 text-xs">
           <select id="sel-strategy-mode" onchange="selectStrategyMode(this.value)" style="background:#1e1b4b;color:#ffffff;" class="bg-gray-900 border border-indigo-500 rounded px-3 py-1.5 text-white font-mono font-bold">
-            <option value="RUN_DIAMOND197_CR7E5" selected>⭐ LIVE ORACLE (5x ST, Diamond Core): Exact 197t • CR 7% (35c/30r) + BE +0.40% (+₹25.91L | DD 35.7% | 9/9 Green)</option>
+            <option value="RUN_480A00157A09" selected>⭐ LIVE ORACLE (edb579d, 7% Risk): 9-Coin • CR 7% (35c/30r) + BE +0.40% + 5x ST (+₹37.47L | DD 26.9% | 9/9 Green)</option>
+            <option value="RUN_8E687A6940A2">🛡️ Safer 5% Backup (ex-TAO 408B2917, 190t): CR 5% (30c/30r) + BE +0.40% + 5x ST (+₹12.26L | DD 19.9% | 9/9 Green)</option>
+            <option value="RUN_DIAMOND197_CR7E5">💎 OLD 7% TEST (Incl. TAO 408B2917, 197t): CR 7% (35c/30r) + BE +0.40% + 5x ST (+₹25.91L | DD 35.7% | 9/9 Green)</option>
             <option value="RUN_LIVE975X10">Prev Baseline (15m-Verified): 9-Coin (+BTC) • ST 9→7→5x, Others 10x • ₹50K 20%×3, 40% Res (+₹28.63L Pocket)</option>
             <option value="RUN_DIAMOND197_CR7E5_6X">💎 Comparison — Diamond Core (Exact 197t, 6x ST): CR 7% (35c/30r) + BE +0.40% (+₹26.67L | DD 35.7% | 9/9 Green)</option>
             <option value="RUN_406AF39FDF62">🧪 Comparison — Diamond Core (Full 231t DB): CR 7% (35c/30r) + BE +0.40% + Flat 5x ST (+₹21.79L | DD 31.8% | 9/9 Green)</option>
@@ -1327,8 +1330,14 @@
       const sel = document.getElementById("sel-run-id");
       const prevVal = sel.value;
       const runLabel = (r) => {
+        if (r.run_id === "RUN_480A00157A09") {
+          return `⭐ LIVE ORACLE (edb579d, 7% Risk): 9-Coin • CR 7% (35c/30r) + BE +0.40% + 5x ST | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
+        if (r.run_id === "RUN_8E687A6940A2") {
+          return `🛡️ Safer 5% Backup (ex-TAO 408B2917, 190t): CR 5% (30c/30r) + BE +0.40% + 5x ST | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+        }
         if (r.run_id === "RUN_DIAMOND197_CR7E5") {
-          return `⭐ LIVE ORACLE (5x ST, Diamond Core): Exact 197t • CR 7% (35c/30r) + BE +0.40% | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
+          return `💎 OLD 7% TEST (Incl. TAO 408B2917, 197t): CR 7% (35c/30r) + BE +0.40% + 5x ST | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
         }
         if (r.run_id === "RUN_LIVE975X10") {
           return `Prev Baseline (15m-Verified): 9-Coin (+BTC) • ST 9→7→5x, Others 10x • ₹50K 20%×3, 40% Res | Post-115BBH ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
@@ -1450,7 +1459,7 @@
         return `${r.coin_symbol} ${r.timeframe} | ${r.strategy_id} | Net ₹${fmt(r.final_net_profit_inr)} (${r.total_trades}t)`;
       };
       const priorityOrder = [
-        "RUN_DIAMOND197_CR7E5", "RUN_LIVE975X10", "RUN_DIAMOND197_CR7E5_6X", "RUN_406AF39FDF62", "RUN_087E37206E98", "RUN_606C5B7D84E6",
+        "RUN_480A00157A09", "RUN_8E687A6940A2", "RUN_DIAMOND197_CR7E5", "RUN_LIVE975X10", "RUN_DIAMOND197_CR7E5_6X", "RUN_406AF39FDF62", "RUN_087E37206E98", "RUN_606C5B7D84E6",
         "RUN_5210B9415243", "RUN_CECDBCDEF6FE", "RUN_539CF57A863D", "RUN_8B2C81649B8B", "RUN_2837682DD99F", "RUN_000F1CDAA747", "RUN_55403F42B122",
         "RUN_78CD49BCE94A", "RUN_2550A86BBAE5", "RUN_9BFB521E3359", "RUN_03E91DA9329B", "RUN_1E9C404BC10D", "RUN_6CBB4205A6BE", "RUN_7FD8214C8A9E",
         "RUN_A7EFEFC84518", "RUN_99DD0D952387", "RUN_C408C16B4CEF", "RUN_CAC6C541DD74", "RUN_9238EE1F156C", "RUN_39CDC5BDF0DD", "RUN_F3A906F9D1AD", "RUN_4A80124996F9", "RUN_2F8B5F3A4736",
@@ -1856,7 +1865,7 @@
       const isFixed7500 = isAutoChamp || isStrat13 || isStrat13S || isStrat12 || isStrat11 || isStrat11B || isStrat10Max || isStrat10 || isProfitScale30k || isMaxPocket30k || isSuper30k || isLossCutStrict || isInd115 || isStrict10x || (run.strategy_id || "").includes("FIXED_7500") || run.run_id === "RUN_3D3754CE6282" || isShield3;
       const isComp = !isFixed7500 && (isLossCut || (run.strategy_id || "").includes("COMPOUND") || Number(run.final_net_profit_inr) > 250000);
       const isDiamondOrLiveBaseline = new Set([
-        "RUN_DIAMOND197_CR7E5", "RUN_DIAMOND197_CR7E5_6X", "RUN_406AF39FDF62", "RUN_087E37206E98", "RUN_LIVE975X10", "RUN_606C5B7D84E6",
+        "RUN_480A00157A09", "RUN_8E687A6940A2", "RUN_DIAMOND197_CR7E5", "RUN_DIAMOND197_CR7E5_6X", "RUN_406AF39FDF62", "RUN_087E37206E98", "RUN_LIVE975X10", "RUN_606C5B7D84E6",
       ]).has(run.run_id);
       let marginBadge = "Fixed Cap: ₹10k / Trade";
       if (isDiamondOrLiveBaseline) marginBadge = escHtml(run.run_label || run.strategy_id || run.run_id);
@@ -3512,7 +3521,412 @@
       });
       svg.innerHTML = parts.join("");
     }
+
+    // --- TAB 12: Coin-by-Coin TP/SL/BE/TP40 Sequence & Randomness (Luck) Check ---
+    let seqInitialized = false;
+    let seqAllTrades = [];
+    let seqRunsCache = [];
+
+    const SEQ_COLOR_STORAGE_KEY = "superbot_seq_colors_v1";
+    const SEQ_DEFAULT_COLORS = { TP: "#16a34a", TP40: "#f59e0b", BE: "#475569", SL: "#dc2626" };
+    const SEQ_FOCUS_COLORS = { TP: "#16a34a", TP40: "#000000", BE: "#000000", SL: "#dc2626" };
+    let seqColors = Object.assign({}, SEQ_DEFAULT_COLORS);
+
+    function seqValidHex(val, fallback) {
+      return /^#[0-9a-f]{6}$/i.test(String(val || "")) ? String(val).toLowerCase() : fallback;
+    }
+
+    function seqLoadColors() {
+      try {
+        const raw = localStorage.getItem(SEQ_COLOR_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          seqColors = {
+            TP: seqValidHex(parsed.TP, SEQ_DEFAULT_COLORS.TP),
+            TP40: seqValidHex(parsed.TP40, SEQ_DEFAULT_COLORS.TP40),
+            BE: seqValidHex(parsed.BE, SEQ_DEFAULT_COLORS.BE),
+            SL: seqValidHex(parsed.SL, SEQ_DEFAULT_COLORS.SL),
+          };
+        }
+      } catch (e) { /* ignore storage errors */ }
+    }
+
+    function seqSaveColors() {
+      try { localStorage.setItem(SEQ_COLOR_STORAGE_KEY, JSON.stringify(seqColors)); } catch (e) { /* ignore */ }
+    }
+
+    function seqSyncColorInputs() {
+      const map = { TP: "seq-col-tp", TP40: "seq-col-tp40", BE: "seq-col-be", SL: "seq-col-sl" };
+      Object.keys(map).forEach(k => {
+        const el = document.getElementById(map[k]);
+        if (el) el.value = seqColors[k] || SEQ_DEFAULT_COLORS[k];
+      });
+    }
+
+    function seqSetColor(key, val) {
+      if (!Object.prototype.hasOwnProperty.call(SEQ_DEFAULT_COLORS, key)) return;
+      seqColors[key] = seqValidHex(val, SEQ_DEFAULT_COLORS[key]);
+      seqSaveColors();
+      renderSequenceTable();
+    }
+
+    function seqApplyPreset(mode) {
+      seqColors = Object.assign({}, mode === "focus" ? SEQ_FOCUS_COLORS : SEQ_DEFAULT_COLORS);
+      seqSaveColors();
+      seqSyncColorInputs();
+      renderSequenceTable();
+    }
+
+    function seqHexLuminance(hex) {
+      const h = seqValidHex(hex, "#475569").slice(1);
+      const r = parseInt(h.slice(0, 2), 16);
+      const g = parseInt(h.slice(2, 4), 16);
+      const b = parseInt(h.slice(4, 6), 16);
+      return 0.299 * r + 0.587 * g + 0.114 * b;
+    }
+
+    function seqStyleFor(key, isRibbon, dimmed) {
+      const bg = seqColors[key] || "#374151";
+      const lum = seqHexLuminance(bg);
+      const fg = lum > 150 ? "#000000" : "#ffffff";
+      const border = lum < 35 ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.28)";
+      const blackMuted = isRibbon && (key === "TP40" || key === "BE") && bg.toLowerCase() === "#000000";
+      const op = dimmed ? "0.18" : (blackMuted ? "0.35" : "1");
+      return `background-color:${bg};color:${fg};border:1px solid ${border};opacity:${op};`;
+    }
+
+    function seqMatchesFilter(key, flt) {
+      if (flt === "TP") return key === "TP";
+      if (flt === "TP40") return key === "TP40";
+      if (flt === "WIN") return key === "TP" || key === "TP40";
+      if (flt === "SL") return key === "SL";
+      if (flt === "BE") return key === "BE";
+      return true;
+    }
+
+    function seqFmtDate(val) {
+      if (!val) return "-";
+      return String(val).replace("T", " ").slice(0, 16);
+    }
+
+    function seqClassify(t) {
+      const r = String(t.exit_reason || "").toUpperCase();
+      if (r === "TP_HIT") return { key: "TP", label: "TP", badge: "🎯 Full TP" };
+      if (r === "PROFIT_LOCK_40") return { key: "TP40", label: "TP40", badge: "🟠 TP40" };
+      if (r === "BREAKEVEN_LOCK") return { key: "BE", label: "BE", badge: "🛡️ BE" };
+      if (r === "SL_HIT") return { key: "SL", label: "SL", badge: "🛑 SL" };
+      return { key: r || "OTHER", label: r || "OTHER", badge: r || "OTHER" };
+    }
+
+    function seqTradeNet(t) {
+      if (t.post_tax_net_inr !== undefined && t.post_tax_net_inr !== null) return Number(t.post_tax_net_inr);
+      return Number(t.net_pnl_inr || 0) - Number(t.tax_estimate_inr || 0);
+    }
+
+    function seqRunLabel(r) {
+      if (r.run_id === "RUN_480A00157A09") return `⭐ LIVE ORACLE (7% Risk, 35c/30r): ${r.total_trades}t | ₹${fmt(r.final_net_profit_inr)}`;
+      if (r.run_id === "RUN_8E687A6940A2") return `🛡️ Safer 5% Backup (30c/30r): ${r.total_trades}t | ₹${fmt(r.final_net_profit_inr)}`;
+      if (r.run_id === "RUN_DIAMOND197_CR7E5") return `💎 Old 7% Test (197t): ₹${fmt(r.final_net_profit_inr)}`;
+      return `${r.run_id} | ${r.strategy_id || r.coin_symbol} (${r.total_trades}t | ₹${fmt(r.final_net_profit_inr)})`;
+    }
+
+    async function initSequenceTab() {
+      seqLoadColors();
+      seqSyncColorInputs();
+      if (!seqInitialized) {
+        seqInitialized = true;
+        try {
+          const data = await (await fetch("/api/backtest/runs")).json();
+          seqRunsCache = Array.isArray(data.runs) ? data.runs : [];
+          const pri = ["RUN_480A00157A09", "RUN_8E687A6940A2", "RUN_DIAMOND197_CR7E5", "RUN_DIAMOND197_CR7E5_6X", "RUN_406AF39FDF62", "RUN_087E37206E98", "RUN_LIVE975X10"];
+          seqRunsCache.sort((a, b) => {
+            const ia = pri.indexOf(a.run_id), ib = pri.indexOf(b.run_id);
+            return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+          });
+          const sel = document.getElementById("seq-run-id");
+          const curMain = (document.getElementById("sel-run-id") || {}).value || "";
+          sel.innerHTML = seqRunsCache.map(r => `<option value="${escHtml(r.run_id)}">${escHtml(seqRunLabel(r))}</option>`).join("");
+          if (curMain && seqRunsCache.some(r => r.run_id === curMain)) sel.value = curMain;
+          else if (seqRunsCache.some(r => r.run_id === "RUN_480A00157A09")) sel.value = "RUN_480A00157A09";
+        } catch (e) {
+          document.getElementById("seq-tbody").innerHTML = `<tr><td colspan="14" class="text-red-400 text-center py-4">Failed to load runs: ${escHtml(e.message)}</td></tr>`;
+          return;
+        }
+      }
+      await loadSequenceTrades();
+    }
+
+    async function loadSequenceTrades() {
+      const runId = (document.getElementById("seq-run-id") || {}).value;
+      if (!runId) return;
+      document.getElementById("seq-tbody").innerHTML = `<tr><td colspan="14" class="text-gray-400 text-center py-4">Loading chronological trades...</td></tr>`;
+      try {
+        let all = [];
+        let page = 1;
+        let totalPages = 1;
+        while (page <= totalPages && page <= 15) {
+          const qs = `/api/backtest/trades?run_id=${encodeURIComponent(runId)}&tax_mode=115bbh&page=${page}&page_size=200`;
+          const resp = await (await fetch(qs)).json();
+          const batch = Array.isArray(resp.trades) ? resp.trades : [];
+          all = all.concat(batch);
+          totalPages = Number(resp.total_pages || 1);
+          if (!batch.length) break;
+          page += 1;
+        }
+        all.sort((a, b) => Number(a.entry_ts || 0) - Number(b.entry_ts || 0) || Number(a.trade_id || 0) - Number(b.trade_id || 0));
+        seqAllTrades = all;
+
+        const coinSel = document.getElementById("seq-coin");
+        const prevCoin = coinSel.value || "";
+        const counts = {};
+        all.forEach(t => { const s = String(t.coin_symbol || ""); if (s) counts[s] = (counts[s] || 0) + 1; });
+        const syms = Object.keys(counts).sort();
+        coinSel.innerHTML = `<option value="">ALL Coins (${all.length} trades)</option>` + syms.map(s => `<option value="${escHtml(s)}">${escHtml(s)} (${counts[s]} trades)</option>`).join("");
+        coinSel.value = syms.includes(prevCoin) ? prevCoin : "";
+        renderSequenceTable();
+      } catch (e) {
+        document.getElementById("seq-tbody").innerHTML = `<tr><td colspan="14" class="text-red-400 text-center py-4">Failed to load trades: ${escHtml(e.message)}</td></tr>`;
+      }
+    }
+
+    function renderSequenceTable() {
+      const coin = (document.getElementById("seq-coin") || {}).value || "";
+      const flt = (document.getElementById("seq-filter") || {}).value || "ALL";
+      const base = coin ? seqAllTrades.filter(t => String(t.coin_symbol || "") === coin) : seqAllTrades;
+
+      // Full-coin stats (always exclude BE from wins/win rate!)
+      let w = 0, l = 0, be = 0, tpCnt = 0, tp40Cnt = 0;
+      let curW = 0, curL = 0, maxW = 0, maxL = 0;
+      let netSum = 0, wlSeq = [];
+      const byYr = {};
+      base.forEach(t => {
+        const c = seqClassify(t);
+        const pkt = seqTradeNet(t);
+        netSum += pkt;
+        const yr = String(t.exit_dt || t.entry_dt || "").slice(0, 4);
+        if (yr) byYr[yr] = (byYr[yr] || 0) + pkt;
+        if (c.key === "TP" || c.key === "TP40") {
+          w++; if (c.key === "TP") tpCnt++; else tp40Cnt++;
+          curW++; curL = 0; maxW = Math.max(maxW, curW); wlSeq.push("W");
+        } else if (c.key === "SL") {
+          l++; curL++; curW = 0; maxL = Math.max(maxL, curL); wlSeq.push("L");
+        } else if (c.key === "BE") {
+          be++;
+        }
+      });
+
+      const wr = (w + l) > 0 ? (w / (w + l) * 100.0) : 0;
+      const yrs = Object.keys(byYr);
+      const grnYrs = yrs.filter(y => byYr[y] > 0).length;
+      const bestYr = yrs.length ? yrs.reduce((a, b) => byYr[a] >= byYr[b] ? a : b) : "-";
+      const bestYrShare = (netSum > 0 && bestYr !== "-") ? Math.round((byYr[bestYr] / netSum) * 100) : 0;
+
+      // Wald-Wolfowitz runs test on W/L sequence (BE skipped) — plain English output
+      let luckTitle = "Small Sample", luckSub = "Need 8+ TP/SL trades", luckColor = "text-gray-300";
+      if (w + l >= 8 && w > 0 && l > 0) {
+        let runs = 1;
+        for (let i = 1; i < wlSeq.length; i++) if (wlSeq[i] !== wlSeq[i - 1]) runs++;
+        const n = w + l;
+        const exp = ((2 * w * l) / n) + 1;
+        const variance = (2 * w * l * (2 * w * l - n)) / (n * n * (n - 1));
+        const sd = variance > 0 ? Math.sqrt(variance) : 0;
+        const z = sd > 0 ? (runs - exp) / sd : 0;
+        if (Math.abs(z) < 1.96) {
+          luckTitle = "Evenly Spread ✓";
+          luckSub = `${runs} switches vs ~${exp.toFixed(1)} normal (not clumped)`;
+          luckColor = "text-green-400";
+        } else if (z <= -1.96) {
+          luckTitle = "Clumped Streaks";
+          luckSub = `${runs} switches vs ~${exp.toFixed(1)} normal (watch streaks)`;
+          luckColor = "text-yellow-400";
+        } else {
+          luckTitle = "Alternating";
+          luckSub = `${runs} switches vs ~${exp.toFixed(1)} normal (rarely clumps)`;
+          luckColor = "text-blue-400";
+        }
+      }
+
+      document.getElementById("seq-kpi-total").innerText = `${base.length} (${w}W / ${l}L / ${be}BE)`;
+      document.getElementById("seq-kpi-total-sub").innerText = `${tpCnt} Full TP • ${tp40Cnt} TP40 • ${be} BE • ${l} SL`;
+      document.getElementById("seq-kpi-wr").innerText = `${wr.toFixed(1)}%`;
+      document.getElementById("seq-kpi-wr-sub").innerText = `${tpCnt} Full TP + ${tp40Cnt} TP40`;
+      document.getElementById("seq-kpi-streak").innerText = `${maxW}W / ${maxL}SL`;
+      document.getElementById("seq-kpi-net").innerText = `₹${fmt(netSum)}`;
+      document.getElementById("seq-kpi-net").className = `text-base font-bold mt-1 ${netSum >= 0 ? "text-green-400" : "text-red-400"}`;
+      document.getElementById("seq-kpi-yrs").innerText = yrs.length ? `${grnYrs} / ${yrs.length}` : "-";
+      document.getElementById("seq-kpi-yrs-sub").innerText = bestYr !== "-" ? `Best ${bestYr}: ${bestYrShare}% of net` : "-";
+      document.getElementById("seq-kpi-luck").innerText = luckTitle;
+      document.getElementById("seq-kpi-luck").className = `text-base font-bold mt-1 ${luckColor}`;
+      document.getElementById("seq-kpi-luck-sub").innerText = luckSub;
+
+      // Visual date-order ribbon (all trades for selected coin, oldest -> newest)
+      const ribbon = document.getElementById("seq-ribbon");
+      if (!base.length) {
+        ribbon.innerHTML = `<span class="text-xs text-gray-500">No trades for this selection.</span>`;
+      } else {
+        ribbon.innerHTML = base.map((t, idx) => {
+          const c = seqClassify(t);
+          const pkt = seqTradeNet(t);
+          const matched = seqMatchesFilter(c.key, flt);
+          const tip = `Trade #${idx + 1} | ${seqFmtDate(t.entry_dt)} | ${t.coin_symbol} ${t.side} | ${c.key === "TP" ? "Full TP" : c.label} | Net ₹${fmt(pkt)}`;
+          return `<span title="${escHtml(tip)}" style="${seqStyleFor(c.key, true, flt !== "ALL" && !matched)}" class="px-1.5 py-0.5 rounded text-2xs font-bold font-mono">${idx + 1}:${c.label}</span>`;
+        }).join("");
+      }
+
+      // Row-by-row table (oldest #1 -> newest #N) with SR NO (filtered row #) + TRADE # (overall sequence #)
+      const tbody = document.getElementById("seq-tbody");
+      let running = 0, stW = 0, stL = 0, srNo = 0;
+      const rowsHtml = [];
+      base.forEach((t, idx) => {
+        const c = seqClassify(t);
+        const pre = Number(t.net_pnl_inr || 0);
+        const tax = Number(t.tax_estimate_inr || 0);
+        const pkt = seqTradeNet(t);
+        running += pkt;
+        let streakTxt = "-";
+        if (c.key === "TP" || c.key === "TP40") { stW++; stL = 0; streakTxt = `W${stW}`; }
+        else if (c.key === "SL") { stL++; stW = 0; streakTxt = `SL${stL}`; }
+        else { streakTxt = "BE"; }
+
+        if (!seqMatchesFilter(c.key, flt)) return;
+        srNo += 1;
+
+        const sideCls = String(t.side || "").toUpperCase() === "LONG" ? "text-green-400" : "text-red-400";
+        const netCls = pkt >= 0 ? "text-green-400 font-bold" : "text-red-400 font-bold";
+        const runCls = running >= 0 ? "text-blue-300" : "text-red-300";
+        rowsHtml.push(`<tr class="hover:bg-gray-800">
+          <td class="px-2 py-2 font-bold text-white">${srNo}</td>
+          <td class="px-2 py-2 text-gray-400">${idx + 1}</td>
+          <td class="px-2 py-2 whitespace-nowrap text-gray-300">${escHtml(seqFmtDate(t.entry_dt))}</td>
+          <td class="px-2 py-2 whitespace-nowrap text-gray-400">${escHtml(seqFmtDate(t.exit_dt))}</td>
+          <td class="px-2 py-2 font-bold text-white">${escHtml(t.coin_symbol || "-")}</td>
+          <td class="px-2 py-2 font-bold ${sideCls}">${escHtml(t.side || "-")}</td>
+          <td class="px-2 py-2"><span style="${seqStyleFor(c.key, false, false)}" class="px-2 py-0.5 rounded text-2xs font-bold whitespace-nowrap">${c.badge}</span></td>
+          <td class="px-2 py-2 whitespace-nowrap text-gray-300">${fmtPx(t.entry_price)} → ${fmtPx(t.exit_price)}</td>
+          <td class="px-2 py-2 whitespace-nowrap text-gray-300">₹${fmt(t.margin_inr)} × ${Number(t.leverage || 0)}x</td>
+          <td class="px-2 py-2 whitespace-nowrap ${pre >= 0 ? "text-green-300" : "text-red-300"}">${pre >= 0 ? "+" : ""}₹${fmt(pre)}</td>
+          <td class="px-2 py-2 whitespace-nowrap text-yellow-300">₹${fmt(tax)}</td>
+          <td class="px-2 py-2 whitespace-nowrap ${netCls}">${pkt >= 0 ? "+" : ""}₹${fmt(pkt)}</td>
+          <td class="px-2 py-2 whitespace-nowrap font-bold ${runCls}">${running >= 0 ? "+" : ""}₹${fmt(running)}</td>
+          <td class="px-2 py-2 text-xs text-gray-300 font-bold">${streakTxt}</td>
+        </tr>`);
+      });
+      tbody.innerHTML = rowsHtml.length ? rowsHtml.join("") : `<tr><td colspan="14" class="text-gray-500 text-center py-4">No matching trades for this filter.</td></tr>`;
+    }
   </script>
+
+  <!-- TAB 12: Coin-by-Coin TP/SL/BE/TP40 Sequence & Luck Check -->
+  <div id="tab-sequence" class="tab-pane hidden">
+    <div class="card p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="text-base font-extrabold text-white"><i class="fas fa-stream text-indigo-400 mr-2"></i>12. Coin Sequence — Full TP / TP40 / BE / SL (Date Order &amp; Luck Check)</div>
+          <div class="text-xs text-gray-400">Pick any coin (e.g. BTCUSDT) to inspect every trade line by line from oldest (#1) to newest — see clearly if wins are spread out or just one lucky streak. (BE is excluded from Win%.)</div>
+        </div>
+        <button onclick="loadSequenceTrades()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 rounded text-xs font-bold text-white cursor-pointer"><i class="fas fa-sync-alt mr-1"></i>Refresh</button>
+      </div>
+
+      <div class="flex flex-wrap gap-2 items-center text-xs bg-gray-900 p-3 rounded-lg border border-gray-800">
+        <select id="seq-run-id" onchange="loadSequenceTrades()" style="background:#1e1b4b;color:#fff;" class="border border-indigo-500 rounded px-3 py-1.5 font-mono font-bold max-w-md"></select>
+        <select id="seq-coin" onchange="renderSequenceTable()" class="bg-gray-900 border border-yellow-500 rounded px-3 py-1.5 text-yellow-300 font-mono font-bold">
+          <option value="">ALL Coins</option>
+        </select>
+        <select id="seq-filter" onchange="renderSequenceTable()" class="bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-white font-mono">
+          <option value="ALL">Show: All (Full TP / TP40 / BE / SL)</option>
+          <option value="TP">Show: Full TP Only</option>
+          <option value="TP40">Show: TP40 Only</option>
+          <option value="WIN">Show: All Wins (Full TP + TP40)</option>
+          <option value="SL">Show: SL Only</option>
+          <option value="BE">Show: BE Only</option>
+        </select>
+      </div>
+
+      <div class="flex flex-wrap gap-3 items-center text-xs bg-gray-900 p-2.5 rounded-lg border border-gray-800 font-mono">
+        <span class="text-gray-400 uppercase text-2xs font-bold">Custom Colors:</span>
+        <label class="flex items-center gap-1.5 text-gray-200 cursor-pointer">
+          <input id="seq-col-tp" type="color" value="#16a34a" oninput="seqSetColor('TP', this.value)" class="w-6 h-6 rounded cursor-pointer border border-gray-600 bg-transparent p-0" />
+          <span>Full TP</span>
+        </label>
+        <label class="flex items-center gap-1.5 text-gray-200 cursor-pointer">
+          <input id="seq-col-tp40" type="color" value="#f59e0b" oninput="seqSetColor('TP40', this.value)" class="w-6 h-6 rounded cursor-pointer border border-gray-600 bg-transparent p-0" />
+          <span>TP40</span>
+        </label>
+        <label class="flex items-center gap-1.5 text-gray-200 cursor-pointer">
+          <input id="seq-col-be" type="color" value="#475569" oninput="seqSetColor('BE', this.value)" class="w-6 h-6 rounded cursor-pointer border border-gray-600 bg-transparent p-0" />
+          <span>BE</span>
+        </label>
+        <label class="flex items-center gap-1.5 text-gray-200 cursor-pointer">
+          <input id="seq-col-sl" type="color" value="#dc2626" oninput="seqSetColor('SL', this.value)" class="w-6 h-6 rounded cursor-pointer border border-gray-600 bg-transparent p-0" />
+          <span>SL</span>
+        </label>
+        <button onclick="seqApplyPreset('focus')" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 border border-gray-600 rounded text-2xs font-bold text-gray-200 cursor-pointer" title="Makes Full TP green, SL red, and TP40/BE black & faded so TP vs SL pops out">Focus TP vs SL</button>
+        <button onclick="seqApplyPreset('default')" class="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 border border-gray-600 rounded text-2xs font-bold text-gray-300 cursor-pointer">Reset Colors</button>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 text-center font-mono text-xs">
+        <div class="p-3 bg-gray-900 rounded-lg border border-gray-800">
+          <div class="text-2xs text-gray-400 uppercase">Trades (W / L / BE)</div>
+          <div id="seq-kpi-total" class="text-base font-bold text-white mt-1">-</div>
+          <div id="seq-kpi-total-sub" class="text-2xs text-gray-400 mt-0.5">-</div>
+        </div>
+        <div class="p-3 bg-gray-900 rounded-lg border border-gray-800">
+          <div class="text-2xs text-gray-400 uppercase">Win Rate (ex-BE)</div>
+          <div id="seq-kpi-wr" class="text-base font-bold text-green-400 mt-1">-</div>
+          <div id="seq-kpi-wr-sub" class="text-2xs text-gray-400 mt-0.5">Full TP + TP40 only</div>
+        </div>
+        <div class="p-3 bg-gray-900 rounded-lg border border-gray-800">
+          <div class="text-2xs text-gray-400 uppercase">Max Streak (W / SL)</div>
+          <div id="seq-kpi-streak" class="text-base font-bold text-yellow-300 mt-1">-</div>
+          <div class="text-2xs text-gray-400 mt-0.5">In a row (BE skipped)</div>
+        </div>
+        <div class="p-3 bg-gray-900 rounded-lg border border-gray-800">
+          <div class="text-2xs text-gray-400 uppercase">Net Pocket (31.2% Tax)</div>
+          <div id="seq-kpi-net" class="text-base font-bold text-green-400 mt-1">-</div>
+          <div class="text-2xs text-gray-400 mt-0.5">Exact sum</div>
+        </div>
+        <div class="p-3 bg-gray-900 rounded-lg border border-gray-800">
+          <div class="text-2xs text-gray-400 uppercase">Green Years</div>
+          <div id="seq-kpi-yrs" class="text-base font-bold text-blue-300 mt-1">-</div>
+          <div id="seq-kpi-yrs-sub" class="text-2xs text-gray-400 mt-0.5">-</div>
+        </div>
+        <div class="p-3 bg-gray-900 rounded-lg border border-gray-800">
+          <div class="text-2xs text-gray-400 uppercase">Luck Check (Spread)</div>
+          <div id="seq-kpi-luck" class="text-base font-bold text-green-400 mt-1">-</div>
+          <div id="seq-kpi-luck-sub" class="text-2xs text-gray-400 mt-0.5">-</div>
+        </div>
+      </div>
+
+      <div class="bg-gray-900 border border-gray-800 rounded-lg p-3">
+        <div class="text-2xs text-gray-400 uppercase font-mono mb-2">Visual Sequence Ribbon (Oldest #1 → Newest #N, hover any pill for details)</div>
+        <div id="seq-ribbon" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <div class="overflow-x-auto rounded-lg border border-gray-800">
+        <table class="w-full text-left text-xs font-mono">
+          <thead class="bg-gray-800 text-gray-300 uppercase text-2xs">
+            <tr>
+              <th class="px-2 py-2">SR NO</th>
+              <th class="px-2 py-2">TRADE #</th>
+              <th class="px-2 py-2">Entry Date</th>
+              <th class="px-2 py-2">Exit Date</th>
+              <th class="px-2 py-2">Coin</th>
+              <th class="px-2 py-2">Side</th>
+              <th class="px-2 py-2">Outcome</th>
+              <th class="px-2 py-2">Entry → Exit</th>
+              <th class="px-2 py-2">Margin × Lev</th>
+              <th class="px-2 py-2">Pre-Tax ₹</th>
+              <th class="px-2 py-2">31.2% Tax</th>
+              <th class="px-2 py-2">Pocket Net ₹</th>
+              <th class="px-2 py-2">Running Total ₹</th>
+              <th class="px-2 py-2">Streak</th>
+            </tr>
+          </thead>
+          <tbody id="seq-tbody" class="divide-y divide-gray-800"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 
   <!-- Live TradingView Chart Modal for Scanner Cards -->
   <div id="scanner-chart-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
