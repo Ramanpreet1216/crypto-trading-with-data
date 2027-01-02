@@ -1772,8 +1772,9 @@ def api_readiness():
         btc_rsi = float(btc_reg.get("rsi") or 50.0)
         g7_btc1 = 10 if ((is_long and btc_rsi >= 48.0) or ((not is_long) and btc_rsi <= 52.0)) else 3
 
+        is_wick_veto = bool(s.get("wick_trap", False) or s.get("market_condition") == "LIQUIDITY_TRAP")
         raw_pct = g1_slot + g2_ema + g3_adx + g4_vol + g5_rsi + g6_btc4 + g7_btc1
-        is_open_sig = has_bot_sig and (sym not in open_coins) and slots_free
+        is_open_sig = has_bot_sig and (not is_wick_veto) and (sym not in open_coins) and slots_free
         if is_open_sig:
             g1_slot, g2_ema, g3_adx, g4_vol, g5_rsi, g6_btc4, g7_btc1 = 10, 20, 15, 15, 15, 15, 10
         pct = 100 if is_open_sig else min(99, max(1, raw_pct))
@@ -1783,6 +1784,10 @@ def api_readiness():
             missing.append("Already OPEN in Bot")
         elif not slots_free:
             missing.append(f"All {RISK_CONFIG.max_open_positions} slots occupied")
+        if is_wick_veto and has_bot_sig:
+            uw_v = float(s.get("upper_wick_pct") or 0.0)
+            lw_v = float(s.get("lower_wick_pct") or 0.0)
+            missing.append(f"VETO_WICK_TRAP (lw {lw_v:.1f}% / uw {uw_v:.1f}% — bot will NOT open!)")
         if not has_bot_sig:
             if g2_ema < 20:
                 missing.append(f"MTF {mtf_aligned}/5 (need >=4/5)")
@@ -1799,7 +1804,10 @@ def api_readiness():
             if not missing:
                 missing.append("Waiting for candle close / breakout trigger (99% = Still Blocked)")
 
-        status = "OPEN_NOW (100%)" if pct == 100 else ("ALMOST_READY (85–99%)" if pct >= 85 else ("WARMING_UP (70–84%)" if pct >= 70 else "WAITING"))
+        if is_wick_veto and has_bot_sig:
+            status = "BLOCKED: WICK TRAP (99%)"
+        else:
+            status = "OPEN_NOW (100%)" if pct == 100 else ("ALMOST_READY (85–99%)" if pct >= 85 else ("WARMING_UP (70–84%)" if pct >= 70 else "WAITING"))
         items.append({
             "symbol": sym,
             "side": bias,
