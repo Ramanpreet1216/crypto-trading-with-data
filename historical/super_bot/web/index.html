@@ -3596,13 +3596,73 @@
       return `background-color:${bg};color:${fg};border:1px solid ${border};opacity:${op};`;
     }
 
-    function seqMatchesFilter(key, flt) {
-      if (flt === "TP") return key === "TP";
-      if (flt === "TP40") return key === "TP40";
-      if (flt === "WIN") return key === "TP" || key === "TP40";
-      if (flt === "SL") return key === "SL";
-      if (flt === "BE") return key === "BE";
-      return true;
+    function seqReadCheckState() {
+      const get = (id) => { const el = document.getElementById(id); return el ? !!el.checked : true; };
+      return {
+        TP: get("seq-chk-tp"),
+        TP40: get("seq-chk-tp40"),
+        BE: get("seq-chk-be"),
+        SL: get("seq-chk-sl"),
+        LONG: get("seq-chk-long"),
+        SHORT: get("seq-chk-short"),
+      };
+    }
+
+    function seqSetAllChecks(val, includeSides) {
+      const ids = includeSides
+        ? ["seq-chk-tp", "seq-chk-tp40", "seq-chk-be", "seq-chk-sl", "seq-chk-long", "seq-chk-short"]
+        : ["seq-chk-tp", "seq-chk-tp40", "seq-chk-be", "seq-chk-sl"];
+      ids.forEach(id => { const el = document.getElementById(id); if (el) el.checked = !!val; });
+    }
+
+    function seqOnDropdownFilter() {
+      const flt = (document.getElementById("seq-filter") || {}).value || "ALL";
+      if (flt === "CUSTOM") { renderSequenceTable(); return; }
+      seqSetAllChecks(false, false);
+      if (flt === "ALL") seqSetAllChecks(true, false);
+      else if (flt === "TP") { const el = document.getElementById("seq-chk-tp"); if (el) el.checked = true; }
+      else if (flt === "TP40") { const el = document.getElementById("seq-chk-tp40"); if (el) el.checked = true; }
+      else if (flt === "WIN") {
+        const a = document.getElementById("seq-chk-tp"), b = document.getElementById("seq-chk-tp40");
+        if (a) a.checked = true; if (b) b.checked = true;
+      } else if (flt === "SL") { const el = document.getElementById("seq-chk-sl"); if (el) el.checked = true; }
+      else if (flt === "BE") { const el = document.getElementById("seq-chk-be"); if (el) el.checked = true; }
+      renderSequenceTable();
+    }
+
+    function seqOnCheckboxFilter() {
+      const st = seqReadCheckState();
+      const sel = document.getElementById("seq-filter");
+      if (sel) {
+        if (st.TP && st.TP40 && st.BE && st.SL) sel.value = "ALL";
+        else if (st.TP && !st.TP40 && !st.BE && !st.SL) sel.value = "TP";
+        else if (!st.TP && st.TP40 && !st.BE && !st.SL) sel.value = "TP40";
+        else if (st.TP && st.TP40 && !st.BE && !st.SL) sel.value = "WIN";
+        else if (!st.TP && !st.TP40 && !st.BE && st.SL) sel.value = "SL";
+        else if (!st.TP && !st.TP40 && st.BE && !st.SL) sel.value = "BE";
+        else sel.value = "CUSTOM";
+      }
+      renderSequenceTable();
+    }
+
+    function seqQuickChecks(mode) {
+      seqSetAllChecks(mode === "all", true);
+      seqOnCheckboxFilter();
+    }
+
+    function seqMatchesChecks(key, side, st) {
+      const outOk = (key === "TP") ? st.TP : ((key === "TP40") ? st.TP40 : ((key === "BE") ? st.BE : ((key === "SL") ? st.SL : true)));
+      const sUp = String(side || "").toUpperCase();
+      const sideOk = (sUp === "LONG") ? st.LONG : ((sUp === "SHORT") ? st.SHORT : true);
+      return outOk && sideOk;
+    }
+
+    function seqSyncCheckSwatches() {
+      const map = { TP: "seq-sw-tp", TP40: "seq-sw-tp40", BE: "seq-sw-be", SL: "seq-sw-sl" };
+      Object.keys(map).forEach(k => {
+        const el = document.getElementById(map[k]);
+        if (el) el.style.backgroundColor = seqColors[k] || SEQ_DEFAULT_COLORS[k];
+      });
     }
 
     function seqFmtDate(val) {
@@ -3691,8 +3751,10 @@
     }
 
     function renderSequenceTable() {
+      seqSyncCheckSwatches();
       const coin = (document.getElementById("seq-coin") || {}).value || "";
-      const flt = (document.getElementById("seq-filter") || {}).value || "ALL";
+      const st = seqReadCheckState();
+      const anyFiltered = !(st.TP && st.TP40 && st.BE && st.SL && st.LONG && st.SHORT);
       const base = coin ? seqAllTrades.filter(t => String(t.coin_symbol || "") === coin) : seqAllTrades;
 
       // Full-coin stats (always exclude BE from wins/win rate!)
@@ -3768,15 +3830,15 @@
         ribbon.innerHTML = base.map((t, idx) => {
           const c = seqClassify(t);
           const pkt = seqTradeNet(t);
-          const matched = seqMatchesFilter(c.key, flt);
+          const matched = seqMatchesChecks(c.key, t.side, st);
           const tip = `Trade #${idx + 1} | ${seqFmtDate(t.entry_dt)} | ${t.coin_symbol} ${t.side} | ${c.key === "TP" ? "Full TP" : c.label} | Net ₹${fmt(pkt)}`;
-          return `<span title="${escHtml(tip)}" style="${seqStyleFor(c.key, true, flt !== "ALL" && !matched)}" class="px-1.5 py-0.5 rounded text-2xs font-bold font-mono">${idx + 1}:${c.label}</span>`;
+          return `<span title="${escHtml(tip)}" style="${seqStyleFor(c.key, true, anyFiltered && !matched)}" class="px-1.5 py-0.5 rounded text-2xs font-bold font-mono">${idx + 1}:${c.label}</span>`;
         }).join("");
       }
 
       // Row-by-row table (oldest #1 -> newest #N) with SR NO (filtered row #) + TRADE # (overall sequence #)
       const tbody = document.getElementById("seq-tbody");
-      let running = 0, stW = 0, stL = 0, srNo = 0;
+      let running = 0, stW = 0, stL = 0, srNo = 0, fltNet = 0;
       const rowsHtml = [];
       base.forEach((t, idx) => {
         const c = seqClassify(t);
@@ -3789,8 +3851,9 @@
         else if (c.key === "SL") { stL++; stW = 0; streakTxt = `SL${stL}`; }
         else { streakTxt = "BE"; }
 
-        if (!seqMatchesFilter(c.key, flt)) return;
+        if (!seqMatchesChecks(c.key, t.side, st)) return;
         srNo += 1;
+        fltNet += pkt;
 
         const sideCls = String(t.side || "").toUpperCase() === "LONG" ? "text-green-400" : "text-red-400";
         const netCls = pkt >= 0 ? "text-green-400 font-bold" : "text-red-400 font-bold";
@@ -3813,6 +3876,11 @@
         </tr>`);
       });
       tbody.innerHTML = rowsHtml.length ? rowsHtml.join("") : `<tr><td colspan="14" class="text-gray-500 text-center py-4">No matching trades for this filter.</td></tr>`;
+      const sumEl = document.getElementById("seq-chk-summary");
+      if (sumEl) {
+        sumEl.innerText = `Showing ${srNo} / ${base.length} • Filtered Pocket: ${fltNet >= 0 ? "+" : ""}₹${fmt(fltNet)}`;
+        sumEl.className = `ml-auto text-2xs font-bold ${fltNet >= 0 ? "text-green-400" : "text-red-400"}`;
+      }
     }
   </script>
 
@@ -3832,14 +3900,51 @@
         <select id="seq-coin" onchange="renderSequenceTable()" class="bg-gray-900 border border-yellow-500 rounded px-3 py-1.5 text-yellow-300 font-mono font-bold">
           <option value="">ALL Coins</option>
         </select>
-        <select id="seq-filter" onchange="renderSequenceTable()" class="bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-white font-mono">
+        <select id="seq-filter" onchange="seqOnDropdownFilter()" class="bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-white font-mono">
           <option value="ALL">Show: All (Full TP / TP40 / BE / SL)</option>
           <option value="TP">Show: Full TP Only</option>
           <option value="TP40">Show: TP40 Only</option>
           <option value="WIN">Show: All Wins (Full TP + TP40)</option>
           <option value="SL">Show: SL Only</option>
           <option value="BE">Show: BE Only</option>
+          <option value="CUSTOM">Show: Custom (Checkboxes)</option>
         </select>
+      </div>
+
+      <div class="flex flex-wrap gap-3 items-center text-xs bg-gray-900 p-2.5 rounded-lg border border-gray-800 font-mono">
+        <span class="text-gray-400 uppercase text-2xs font-bold">Filter:</span>
+        <label class="flex items-center gap-1.5 text-gray-200 cursor-pointer">
+          <input id="seq-chk-tp" type="checkbox" checked onchange="seqOnCheckboxFilter()" class="cursor-pointer" />
+          <span id="seq-sw-tp" style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#16a34a;border:1px solid rgba(255,255,255,0.3);"></span>
+          <span>Full TP</span>
+        </label>
+        <label class="flex items-center gap-1.5 text-gray-200 cursor-pointer">
+          <input id="seq-chk-tp40" type="checkbox" checked onchange="seqOnCheckboxFilter()" class="cursor-pointer" />
+          <span id="seq-sw-tp40" style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#f59e0b;border:1px solid rgba(255,255,255,0.3);"></span>
+          <span>TP40</span>
+        </label>
+        <label class="flex items-center gap-1.5 text-gray-200 cursor-pointer">
+          <input id="seq-chk-be" type="checkbox" checked onchange="seqOnCheckboxFilter()" class="cursor-pointer" />
+          <span id="seq-sw-be" style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#475569;border:1px solid rgba(255,255,255,0.3);"></span>
+          <span>BE</span>
+        </label>
+        <label class="flex items-center gap-1.5 text-gray-200 cursor-pointer">
+          <input id="seq-chk-sl" type="checkbox" checked onchange="seqOnCheckboxFilter()" class="cursor-pointer" />
+          <span id="seq-sw-sl" style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#dc2626;border:1px solid rgba(255,255,255,0.3);"></span>
+          <span>SL</span>
+        </label>
+        <span class="text-gray-600">|</span>
+        <label class="flex items-center gap-1.5 text-green-400 cursor-pointer">
+          <input id="seq-chk-long" type="checkbox" checked onchange="seqOnCheckboxFilter()" class="cursor-pointer" />
+          <span>LONG</span>
+        </label>
+        <label class="flex items-center gap-1.5 text-red-400 cursor-pointer">
+          <input id="seq-chk-short" type="checkbox" checked onchange="seqOnCheckboxFilter()" class="cursor-pointer" />
+          <span>SHORT</span>
+        </label>
+        <button onclick="seqQuickChecks('all')" class="px-2 py-0.5 bg-gray-800 hover:bg-gray-700 border border-gray-600 rounded text-2xs font-bold text-gray-200 cursor-pointer">All</button>
+        <button onclick="seqQuickChecks('none')" class="px-2 py-0.5 bg-gray-800 hover:bg-gray-700 border border-gray-600 rounded text-2xs font-bold text-gray-300 cursor-pointer">Clear</button>
+        <span id="seq-chk-summary" class="ml-auto text-2xs font-bold text-green-400"></span>
       </div>
 
       <div class="flex flex-wrap gap-3 items-center text-xs bg-gray-900 p-2.5 rounded-lg border border-gray-800 font-mono">
